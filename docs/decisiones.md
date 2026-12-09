@@ -139,15 +139,16 @@ acumuladas y transformada inversa) dentro de `generar_K()`. No se ajusta con Fit
 
 ### D9. M en los escenarios 7 y 8
 
-Se redondea M y luego se reparte 58% / 42% redondeando la cantidad de máquinas de 2 GPUs:
+Se escala la cantidad real de máquinas de cada tipo (321 de 2 GPUs y 231 de 8, ver D15) y se
+redondea. Aprobado por el grupo el 09/12/2026:
 
 | Escenario | M | Máquinas de 2 | Máquinas de 8 | GPUs |
 |---|---|---|---|---|
-| 7 (0,8 · M0) | 442 | 256 | 186 | 2.000 |
-| 1 (base) | 552 | 320 | 232 | 2.496 (*) |
-| 8 (1,2 · M0) | 662 | 384 | 278 | 2.992 |
+| 7 (0,8 · M0) | 442 | 257 | 185 | 1.994 |
+| 1 (base) | 552 | 321 | 231 | 2.490 |
+| 8 (1,2 · M0) | 662 | 385 | 277 | 2.986 |
 
-(*) A verificar contra `cluster_machine_list` (D15). Si la composición real difiere, esta tabla se recalcula.
+Lo calcula `colab.py` y queda en `results/tables/composicion_cluster.csv`.
 
 ### D10. Evaluación de NQ en la Llegada
 
@@ -185,16 +186,70 @@ genera una DUR nueva; K se mantiene (la del primer intento).
 
 ---
 
-## 3. Pendientes que se cierran con los datos (fase 1)
+## 3. Decisiones que dependían de los datos (fase 1)
 
-| # | Tema | Criterio acordado |
+| # | Tema | Resultado |
 |---|---|---|
-| D15 | Total de GPUs (2.490 o 2.496) y composición real de máquinas | Contar en `cluster_machine_list`, usar la cifra real y corregir el paper |
-| D16 | FDP de DUR por clase | 4 ajustes con Fitter; si la clase 4 tiene pocos intentos, distribución empírica para esa clase |
-| D17 | DUR de intentos fallidos vs. exitosos | Comparar en el EDA; si difieren mucho, ajustar DUR por clase y resultado (aprobado por el grupo) y documentar el criterio usado |
-| D18 | Estabilidad: carga ofrecida ρ = λ · E[K · DUR · intentos] / GT | Calcular para M0, 0,8·M0 y 1,2·M0. Si ρ ≥ 1, decidir en grupo antes de la fase 3 |
-| D19 | IA = 0 (envíos en lote) | Medir cuántos hay y proponer si se filtran o se modelan; documentar el filtro |
-| D20 | Censura de NF (ver D1) | Documentar el tratamiento elegido |
+| D15 | Total de GPUs y composición real | **Resuelto.** 552 máquinas: 321 de 2 GPUs (12 GB) y 231 de 8 GPUs (24 GB), **2.490 GPUs**. El borrador estaba bien; 58/42 es un redondeo (58,15 / 41,85) |
+| D16 | FDP de DUR por clase | **Resuelto.** Ajuste por clase y resultado (ver D17). La clase 4 tiene 601 intentos exitosos y 1.845 fallidos: alcanza para ajuste propio |
+| D17 | DUR de intentos fallidos vs. exitosos | **Resuelto.** Difieren mucho (medianas: clase 1, 9 vs. 19 min; clase 3, 8 vs. 271 min). Se ajusta DUR por clase y resultado: 8 grupos |
+| D18 | Estabilidad: carga ofrecida ρ | **Ver D23.** Con los datos (umbral de 60 min, R = 3): ρ = 0,73 (M0), 0,91 (0,8·M0), 0,61 (1,2·M0). Con las FDP elegidas: 0,81 / **1,02** / 0,68 |
+| D19 | IA = 0 (envíos en el mismo segundo) | **Resuelto (grupo, 09/12/2026).** Mezcla: con probabilidad **p0 = 0,0871** (proporción real de ceros, sin huecos) IA = 0; si no, IA ~ FDP ajustada solo sobre IA > 0 (gaussiana inversa). Simulado: p0 = 0,0872 |
+| D20 | Censura de NF (ver D1) | **Resuelto.** NF tiene un pico en 5 (límite de reintentos de Philly). Con R ≤ 4 solo importan P(NF = 0..R) y P(NF > R), así que la censura no afecta a los escenarios. Ninguna clase ajusta a una geométrica (chi-cuadrado, p < 0,001): se usa la distribución empírica por clase |
+| D22 | Huecos largos en los envíos | **Resuelto (grupo, 09/12/2026): opción (b), umbral 60 min.** Ver abajo |
+
+### D21. Criterio de selección de FDP (aprobado por el grupo, 09/12/2026)
+
+1. Fitter ajusta 14 candidatas por máxima verosimilitud.
+2. **Forma:** se conservan las candidatas con KS ≤ KS_mínimo + 0,02. Se usa KS y no SSE porque el SSE
+   depende de los bins y, con colas tan pesadas, casi todos los datos caen en el primero.
+3. **Media:** de esas, se conservan las que reproducen la media real con error ≤ 10%, calculada con
+   **1.000.000 de valores** generados tal como en la simulación (transformada inversa de la FDP
+   truncada en [0, máximo observado]). La media de DUR determina la carga del clúster.
+4. Entre las que cumplen ambas condiciones, gana la de menor KS.
+5. **Verificación:** la elegida se vuelve a generar con otro 1.000.000 de valores independientes; si el
+   error de la media supera el 10%, se descarta. Con colas pesadas la media converge lento: con
+   muestras del tamaño de los datos (601 a 85.109) aparecían errores de hasta 17% que eran solo ruido.
+6. Si ninguna cumple, se usa la **distribución empírica** (transformada inversa sobre los datos).
+
+Motivo: con solo el paso 3, para "DUR clase 1 fallidos" ganaba una exponencial con KS = 0,77
+(media correcta, forma completamente distinta). Con solo el paso 2, la media de DUR quedaba
+corrida hasta un 60%, y con ella la carga ρ.
+
+Resultado: IA > 0 con gaussiana inversa; DUR con 5 FDP paramétricas y 3 empíricas (clase 1 fallidos,
+clase 2 exitosos y clase 2 fallidos, que son multimodales); K y NF empíricas por ser discretas.
+Detalle en `results/tables/fdp_elegidas.csv`, `ajustes_candidatas.csv` y `verificacion_fdp.csv`.
+
+### D22. Huecos largos en los envíos (resuelto: opción b, umbral 60 min)
+
+Hay intervalos de horas o días sin ningún envío, repartidos en todos los meses. Se interpretan como
+períodos sin registro y se excluyen de IA (filtro registrado en `results/tables/limpieza.csv`). Sensibilidad
+(`results/tables/sensibilidad_umbral_ia.csv`, ρ con los datos y R = 3):
+
+| Umbral | Intervalos excluidos | Días excluidos (de 136,9) | IA medio | ρ 0,8·M0 | ρ M0 | ρ 1,2·M0 |
+|---|---|---|---|---|---|---|
+| sin filtro | 0 | 0 | 1,767 | 0,565 | 0,452 | 0,377 |
+| 30 min | 180 (0,16%) | 53,1 | 1,084 | 0,921 | 0,738 | 0,615 |
+| **60 min** | **139 (0,12%)** | **51,9** | **1,099** | **0,909** | **0,728** | **0,607** |
+| 120 min | 99 (0,09%) | 49,5 | 1,129 | 0,884 | 0,708 | 0,591 |
+
+Entre 30 y 120 min, ρ varía menos de 0,04: el resultado no depende del umbral exacto, sino de excluir
+los huecos de días. Se elige 60 min: está por encima del pico de envíos periódicos cada 10 min y por
+debajo de los huecos largos.
+
+### D23. Carga resultante de las FDP (pendiente, decide el grupo)
+
+Cada FDP cumple el ±10% en la media, pero los errores se suman en la misma dirección: la mezcla de IA
+genera una media 7,9% menor (λ 8,6% mayor) y DUR clase 3 exitosos da +9,4%. Resultado
+(`results/tables/carga_ofrecida.csv`, R = 3):
+
+| Clúster | ρ con los datos | ρ con las FDP |
+|---|---|---|
+| 0,8·M0 (1.994 GPUs) | 0,909 | **1,016** |
+| M0 (2.490 GPUs) | 0,728 | 0,814 |
+| 1,2·M0 (2.986 GPUs) | 0,607 | 0,679 |
+
+Con ρ ≥ 1 en el escenario 7, la cola crece sin límite.
 
 ## 4. Herramientas
 
@@ -207,6 +262,8 @@ genera una DUR nueva; K se mantiene (la del primer intento).
 
 - **Limitaciones a declarar:** Philly está dividido en *virtual clusters* por equipo y el modelo lo
   trata como un único pool; los intentos `Killed` no cuentan como falla, pero su duración está
-  truncada por el usuario; backfilling sin reserva (D12).
+  truncada por el usuario; backfilling sin reserva (D12); el flujo de llegadas real no es
+  estacionario (la carga mensual varía entre 0,19 y 0,73) y el modelo usa un λ constante; los
+  ajustes de DUR tienen KS entre 0,06 y 0,10 y tres grupos usan la distribución empírica.
 - **Referencias:** a la cita de USENIX ATC 2019 le faltan los autores. Completarla desde la fuente
   (no completar de memoria).

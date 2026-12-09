@@ -1,0 +1,9 @@
+nivel,filtro,filas_antes,eliminadas,filas_despues,motivo
+trabajo,submitted_time nulo,117325,0,117325,Sin instante de envío no se puede calcular IA
+trabajo,Sin intentos registrados,117325,5236,112089,No se conoce K (GPUs del primer intento)
+trabajo,Primer intento sin GPUs (K = 0),112089,338,111751,El detalle de GPUs del primer intento está vacío
+trabajo,Seguía corriendo al tomar la traza,111751,190,111561,Duración del último intento y NF incompletos (censurados)
+intento,Sin start_time o end_time,157233,5565,151668,Error de registro: no se puede calcular la duración
+intento,Duración <= 0,151668,34,151634,Duración no física
+intento,Outliers de duración,151634,0,151634,No se eliminan: el 1% de trabajos más pesados concentra el 55.9% de los GPU-minutos. Los valores generados se truncan en el máximo observado.
+intervalo,IA > 60 min (hueco de registro),111560,139,111421,Suman 51.9 de 136.9 días observados; se interpretan como períodos sin registro. Ver results/tables/sensibilidad_umbral_ia.csv
