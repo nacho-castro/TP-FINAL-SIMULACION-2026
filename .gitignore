@@ -1,0 +1,17 @@
+# Datos (Philly Traces): nunca se commitean
+data/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Jupyter / Colab
+.ipynb_checkpoints/
+
+# TP anterior (otro repo git, solo referencia)
+TP4-SIMULACION-2026/
+
+# Archivos temporales de Word y secretos
+~$*
+.env
