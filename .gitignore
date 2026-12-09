@@ -12,6 +12,9 @@ __pycache__/
 # TP anterior (otro repo git, solo referencia)
 TP4-SIMULACION-2026/
 
+# Prompts personales (no van al repo)
+PROMPT_INICIO.md
+
 # Archivos temporales de Word y secretos
 ~$*
 .env
