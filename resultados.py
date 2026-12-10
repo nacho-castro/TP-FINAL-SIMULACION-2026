@@ -9,6 +9,8 @@ escenarios_extra_replicas.csv) y produce:
   proporción de réplicas colapsadas con su IC 95% exacto (Clopper-Pearson).
 - Graficos/cola_anual.png: trabajos en cola al final de cada año, por réplica (escenarios 1, 3 y 7).
 - Graficos/espera_por_clase.png: espera promedio por intento y clase en los escenarios de W y POL.
+- Graficos/colapso_por_escenario.png: proporción de réplicas colapsadas por escenario (IC 95% exacto).
+- Graficos/utilizacion_por_escenario.png: PUG, PUG_util y GPU-horas fallidas por escenario.
 
 Criterio de colapso (docs/decisiones.md, D26): una réplica colapsa si al final de algún año hay
 más de UMBRAL_COLAPSO trabajos en cola. En las réplicas estables la cola al final de cada año es
@@ -50,6 +52,9 @@ TEXTO, TEXTO_2, GRILLA = "#191919", "#666666", "#e6e6e6"
 
 def cargar_replicas():
     partes = [pd.read_csv(TABLAS / "escenarios_replicas.csv")]
+    for nombre in ("escenarios_bfhv_replicas.csv",):  # escenario 10 (fase 4)
+        if (TABLAS / nombre).exists():
+            partes.append(pd.read_csv(TABLAS / nombre))
     extra = TABLAS / "escenarios_extra_replicas.csv"
     if extra.exists():
         partes.append(pd.read_csv(extra))
@@ -149,7 +154,7 @@ def figura_cola_anual(df, ruta):
 
 def figura_espera_por_clase(res, ruta):
     casos = [(2, "2: FIFO, W = HV"), (4, "4: FIFO, W = 240"), (1, "1: FIFO, W = 30 (estables)"),
-             (3, "3: FIFO, W = 0 (estables)"), (5, "5: BF, W = 30"), (6, "6: BF, W = 0")]
+             (3, "3: FIFO, W = 0 (estables)"), (5, "5: BF, W = 30"), (6, "6: BF, W = 0"), (10, "10: BF, W = HV")]
     est = res[res["regimen"] == "estable"].set_index("escenario")
     fig, ax = plt.subplots(figsize=(8, 4.6))
     alto = 0.19
@@ -168,10 +173,76 @@ def figura_espera_por_clase(res, ruta):
     ax.set_yticklabels([t for _, t in casos], fontsize=9.5, color=TEXTO)
     ax.grid(axis="y", visible=False)
     ax.grid(axis="x", color=GRILLA, linewidth=0.8)
-    ax.legend(frameon=False, fontsize=9, loc="lower right")
+    ax.legend(frameon=False, fontsize=9, loc="center right")
     ax.set_title("Espera promedio por clase según W y la política de cola\n"
                  "(media de las réplicas estables, con IC 95%)", fontsize=11.5, fontweight="bold", color=TEXTO)
     fig.tight_layout()
+    fig.savefig(ruta, dpi=200)
+    plt.close(fig)
+
+
+def etiqueta(num, nombre):
+    return f"{num}. {nombre}"
+
+
+def figura_colapso(res, ruta):
+    """Proporción de réplicas colapsadas por escenario, con IC 95% exacto (Clopper-Pearson)."""
+    t = res[res["regimen"] == "todas"].sort_values("escenario")
+    fig, ax = plt.subplots(figsize=(9.5, 4.8))
+    y = np.arange(len(t))[::-1]
+    p = t["pct_colapsadas"].to_numpy()
+    err = np.vstack([p - t["pct_colapsadas_ic_inf"].to_numpy(), t["pct_colapsadas_ic_sup"].to_numpy() - p])
+    colores = [NARANJA if v > 0 else AZUL for v in p]
+    ax.barh(y, p, height=0.6, color=colores, xerr=err,
+            error_kw=dict(ecolor="#555555", elinewidth=0.8, capsize=3))
+    for yi, (_, r) in zip(y, t.iterrows()):
+        ax.text(min(r["pct_colapsadas_ic_sup"], 100) + 1.5, yi,
+                f"{int(r['colapsadas'])}/{int(r['replicas'])}", va="center", fontsize=8.5, color=TEXTO_2)
+    estilo(ax)
+    ax.set_yticks(y)
+    ax.set_yticklabels([etiqueta(n, m) for n, m in zip(t["escenario"], t["nombre"])], fontsize=9, color=TEXTO)
+    ax.grid(axis="y", visible=False)
+    ax.grid(axis="x", color=GRILLA, linewidth=0.8)
+    ax.set_xlim(0, 112)
+    ax.set_xlabel("Réplicas colapsadas (%)", fontsize=9.5, color=TEXTO)
+    fig.suptitle("Réplicas de 10 años que colapsan, por escenario", fontsize=11.5, fontweight="bold", color=TEXTO)
+    ax.set_title("Barras de error: IC 95% exacto. A la derecha: colapsadas / réplicas.", fontsize=9, color=TEXTO_2)
+    fig.tight_layout()
+    fig.savefig(ruta, dpi=200)
+    plt.close(fig)
+
+
+def figura_utilizacion(res, ruta):
+    """PUG, PUG_util y GPU-horas fallidas (% de capacidad): réplicas estables (colapsadas en el 7)."""
+    filas = []
+    for num, g in res.groupby("escenario"):
+        reg = "estable" if (g["regimen"] == "estable").any() and int(g["n"][g["regimen"] == "estable"].iloc[0]) > 0 \
+            else "colapsada"
+        filas.append(g[g["regimen"] == reg].iloc[0].to_dict() | dict(reg_usado=reg))
+    t = pd.DataFrame(filas).sort_values("escenario")
+    fig, ax = plt.subplots(figsize=(9, 4.8))
+    x = np.arange(len(t))
+    ancho = 0.27
+    series = [("PUG", "PUG (total, con penalización)", "#0e3d7e"),
+              ("PUG_util", "PUG_util (sin penalización por reparto)", "#338ced"),
+              ("PGF_capacidad", "GPU-horas en intentos fallidos (% de capacidad)", NARANJA)]
+    for i, (m, lab, col) in enumerate(series):
+        ax.bar(x + (i - 1) * ancho, t[m], width=ancho * 0.92, color=col, label=lab,
+               yerr=t[f"{m}_ic95"].fillna(0), error_kw=dict(ecolor="#555555", elinewidth=0.8, capsize=2))
+    estilo(ax)
+    ax.set_xticks(x)
+    ax.set_xticklabels([f"{n}" + ("*" if r == "colapsada" else "") for n, r in zip(t["escenario"], t["reg_usado"])],
+                       fontsize=9.5, color=TEXTO)
+    ax.set_xlabel("Escenario", fontsize=9.5, color=TEXTO)
+    ax.set_ylabel("% de la capacidad (GPU · tiempo)", fontsize=9.5, color=TEXTO)
+    ax.set_ylim(0, 125)
+    ax.set_yticks([0, 20, 40, 60, 80, 100])
+    ax.legend(frameon=False, fontsize=8.5, loc="upper center", ncol=2)
+    ax.set_title("Utilización de GPUs por escenario (media de las réplicas estables, IC 95%)",
+                 fontsize=11.5, fontweight="bold", color=TEXTO)
+    fig.text(0.01, 0.01, "* Escenario 7: todas las réplicas colapsan; se muestran sus medias (no son valores "
+             "de estado estacionario).", fontsize=8, color=TEXTO_2)
+    fig.tight_layout(rect=(0, 0.04, 1, 1))
     fig.savefig(ruta, dpi=200)
     plt.close(fig)
 
@@ -186,6 +257,8 @@ def main():
     res.to_csv(TABLAS / "resultados_escenarios.csv", index=False)
     figura_cola_anual(df, GRAFICOS / "cola_anual.png")
     figura_espera_por_clase(res, GRAFICOS / "espera_por_clase.png")
+    figura_colapso(res, GRAFICOS / "colapso_por_escenario.png")
+    figura_utilizacion(res, GRAFICOS / "utilizacion_por_escenario.png")
 
     # Chequeo de la separación entre regímenes (justifica el umbral)
     est, col = df[df["regimen"] == "estable"], df[df["regimen"] == "colapsada"]

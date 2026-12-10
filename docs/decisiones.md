@@ -326,10 +326,18 @@ Decisión:
 - Implementación: `resultados.py` → `results/tables/colapso_por_replica.csv` y
   `results/tables/resultados_escenarios.csv`.
 
+### D27. Escenario 10 y recomendación final (fase 4, 10/12/2026)
+
+Para respaldar la recomendación con datos simulados se agregó el escenario 10: backfilling sin
+reparto (M0, POL = BF, W = HV, R = 3), con 10 réplicas (semillas 2026 a 2035). Resultado: 0 de 10
+réplicas colapsadas, PEC clase 1 = 0 y clase 4 = 3,9 ± 1,5 min, PUG = 73,5%. Implementación:
+`ESCENARIOS[10]` en `codigo.py`, salida en `results/tables/escenarios_bfhv_*`, leída por
+`resultados.py`. Recomendación del paper: M0, BF, W = HV, R = 3.
+
 ## 4. Herramientas
 
 - Tests con `unittest` (biblioteca estándar), sin `pytest`.
-- `python-docx` se agrega a `requirements.txt` recién en la fase 4.
+- `python-docx` se agregó a `requirements.txt` en la fase 4 (armado del .docx con `paper/armar_docx.py`).
 - Localmente hay Python 3.14. Si `fitter` da problemas, la fase 1 se corre en Colab.
 - `.claude/settings.json` se versiona; `PROMPT_INICIO.md` no (está en `.gitignore`).
 

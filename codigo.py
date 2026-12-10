@@ -77,6 +77,8 @@ ESCENARIOS = {
     7: dict(nombre="Clúster reducido (0,8 M0)", factor_M=0.8, POL="FIFO", W=30, R=3),
     8: dict(nombre="Clúster ampliado (1,2 M0)", factor_M=1.2, POL="FIFO", W=30, R=3),
     9: dict(nombre="Sin reintentos (R = 0)", factor_M=1.0, POL="FIFO", W=30, R=0),
+    # Escenario adicional (fase 4): respalda la recomendación final (BF sin reparto).
+    10: dict(nombre="Backfilling sin reparto (BF, W = HV)", factor_M=1.0, POL="BF", W=HV, R=3),
 }
 
 
@@ -593,7 +595,7 @@ def guardar_entorno(ruta, a, segundos, filas):
 
 def main():
     p = argparse.ArgumentParser(description="Simulación del clúster de GPUs (evento a evento)")
-    p.add_argument("--escenarios", nargs="+", required=True, help="números 1 a 9, o 'todos'")
+    p.add_argument("--escenarios", nargs="+", required=True, help="números 1 a 10, o 'todos'")
     p.add_argument("--replicas", type=int, default=10)
     p.add_argument("--desde", type=int, default=0,
                    help="índice de la primera réplica (semilla = semilla base + réplica); sirve para agregar réplicas")

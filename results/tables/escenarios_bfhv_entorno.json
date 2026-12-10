@@ -1,0 +1,25 @@
+{
+ "python": "3.14.7",
+ "sistema": "Windows-10-10.0.19045-SP0",
+ "procesador": "Intel64 Family 6 Model 142 Stepping 12, GenuineIntel",
+ "procesador_modelo": "Intel(R) Core(TM) i7-8665U CPU @ 1.90GHz",
+ "nucleos_fisicos": 4,
+ "memoria_gb": 31.8,
+ "nucleos_logicos": 8,
+ "procesos": 4,
+ "numpy": "2.5.4",
+ "pandas": "3.1.2",
+ "scipy": "1.18.1",
+ "matplotlib": "3.11.2",
+ "fitter": "1.8.1",
+ "escenarios": [
+  10
+ ],
+ "replicas": 10,
+ "primera_replica": 0,
+ "tf_min": 5256000,
+ "semilla_base": 2026,
+ "segundos_totales": 236.89267400000244,
+ "segundos_por_corrida_prom": 81.65004739002325,
+ "trabajos_por_corrida_prom": 4786610.6
+}
