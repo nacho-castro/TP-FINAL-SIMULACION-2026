@@ -4,3 +4,4 @@ scipy
 matplotlib
 fitter
 python-docx
+python-pptx
