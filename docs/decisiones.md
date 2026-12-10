@@ -193,8 +193,8 @@ genera una DUR nueva; K se mantiene (la del primer intento).
 | D15 | Total de GPUs y composición real | **Resuelto.** 552 máquinas: 321 de 2 GPUs (12 GB) y 231 de 8 GPUs (24 GB), **2.490 GPUs**. El borrador estaba bien; 58/42 es un redondeo (58,15 / 41,85) |
 | D16 | FDP de DUR por clase | **Resuelto.** Ajuste por clase y resultado (ver D17). La clase 4 tiene 601 intentos exitosos y 1.845 fallidos: alcanza para ajuste propio |
 | D17 | DUR de intentos fallidos vs. exitosos | **Resuelto.** Difieren mucho (medianas: clase 1, 9 vs. 19 min; clase 3, 8 vs. 271 min). Se ajusta DUR por clase y resultado: 8 grupos |
-| D18 | Estabilidad: carga ofrecida ρ | **Ver D23.** Con los datos (umbral de 60 min, R = 3): ρ = 0,73 (M0), 0,91 (0,8·M0), 0,61 (1,2·M0). Con las FDP elegidas: 0,81 / **1,02** / 0,68 |
-| D19 | IA = 0 (envíos en el mismo segundo) | **Resuelto (grupo, 09/12/2026).** Mezcla: con probabilidad **p0 = 0,0871** (proporción real de ceros, sin huecos) IA = 0; si no, IA ~ FDP ajustada solo sobre IA > 0 (gaussiana inversa). Simulado: p0 = 0,0872 |
+| D18 | Estabilidad: carga ofrecida ρ | **Resuelto (ver D23).** Con los datos (umbral de 60 min, R = 3): ρ = 0,728 (M0), 0,909 (0,8·M0), 0,607 (1,2·M0). Con las FDP definitivas: 0,750 / 0,937 / 0,626 |
+| D19 | IA = 0 (envíos en el mismo segundo) | **Resuelto (grupo, 09/12/2026).** Mezcla: con probabilidad **p0 = 0,0871** (proporción real de ceros, sin huecos) IA = 0; si no, IA ~ distribución de los IA > 0 (empírica desde D23). |
 | D20 | Censura de NF (ver D1) | **Resuelto.** NF tiene un pico en 5 (límite de reintentos de Philly). Con R ≤ 4 solo importan P(NF = 0..R) y P(NF > R), así que la censura no afecta a los escenarios. Ninguna clase ajusta a una geométrica (chi-cuadrado, p < 0,001): se usa la distribución empírica por clase |
 | D22 | Huecos largos en los envíos | **Resuelto (grupo, 09/12/2026): opción (b), umbral 60 min.** Ver abajo |
 
@@ -203,7 +203,8 @@ genera una DUR nueva; K se mantiene (la del primer intento).
 1. Fitter ajusta 14 candidatas por máxima verosimilitud.
 2. **Forma:** se conservan las candidatas con KS ≤ KS_mínimo + 0,02. Se usa KS y no SSE porque el SSE
    depende de los bins y, con colas tan pesadas, casi todos los datos caen en el primero.
-3. **Media:** de esas, se conservan las que reproducen la media real con error ≤ 10%, calculada con
+3. **Media:** de esas, se conservan las que reproducen la media real con error ≤ 10% (**≤ 2% para IA**,
+   ver D23), calculada con
    **1.000.000 de valores** generados tal como en la simulación (transformada inversa de la FDP
    truncada en [0, máximo observado]). La media de DUR determina la carga del clúster.
 4. Entre las que cumplen ambas condiciones, gana la de menor KS.
@@ -216,7 +217,7 @@ Motivo: con solo el paso 3, para "DUR clase 1 fallidos" ganaba una exponencial c
 (media correcta, forma completamente distinta). Con solo el paso 2, la media de DUR quedaba
 corrida hasta un 60%, y con ella la carga ρ.
 
-Resultado: IA > 0 con gaussiana inversa; DUR con 5 FDP paramétricas y 3 empíricas (clase 1 fallidos,
+Resultado: IA > 0 con distribución empírica (D23); DUR con 5 FDP paramétricas y 3 empíricas (clase 1 fallidos,
 clase 2 exitosos y clase 2 fallidos, que son multimodales); K y NF empíricas por ser discretas.
 Detalle en `results/tables/fdp_elegidas.csv`, `ajustes_candidatas.csv` y `verificacion_fdp.csv`.
 
@@ -237,17 +238,17 @@ Entre 30 y 120 min, ρ varía menos de 0,04: el resultado no depende del umbral 
 los huecos de días. Se elige 60 min: está por encima del pico de envíos periódicos cada 10 min y por
 debajo de los huecos largos.
 
-### D23. Carga resultante de las FDP (pendiente, decide el grupo)
+### D23. Carga resultante de las FDP (resuelto por el grupo: opción a)
 
-Cada FDP cumple el ±10% en la media, pero los errores se suman en la misma dirección: la mezcla de IA
+Con la tolerancia general (±10%), cada FDP cumplía, pero los errores se sumaban en la misma dirección: la mezcla de IA
 genera una media 7,9% menor (λ 8,6% mayor) y DUR clase 3 exitosos da +9,4%. Resultado
 (`results/tables/carga_ofrecida.csv`, R = 3):
 
-| Clúster | ρ con los datos | ρ con las FDP |
-|---|---|---|
-| 0,8·M0 (1.994 GPUs) | 0,909 | **1,016** |
-| M0 (2.490 GPUs) | 0,728 | 0,814 |
-| 1,2·M0 (2.986 GPUs) | 0,607 | 0,679 |
+| Clúster | ρ con los datos | ρ con IA gaussiana inversa | ρ con las FDP definitivas |
+|---|---|---|---|
+| 0,8·M0 (1.994 GPUs) | 0,909 | **1,016** | 0,937 |
+| M0 (2.490 GPUs) | 0,728 | 0,814 | 0,750 |
+| 1,2·M0 (2.986 GPUs) | 0,607 | 0,679 | 0,626 |
 
 Con ρ ≥ 1 en el escenario 7, la cola crece sin límite.
 
@@ -261,7 +262,12 @@ estable. Alternativas:
   paramétrica, pero se aparta del ajuste de máxima verosimilitud).
 - **(c)** Dejarlo así: el escenario base colapsa y sus medias dependen de TF.
 
-## 2bis. Convenciones de la simulación (fase 2)
+**Decisión (grupo, 09/12/2026): opción (a).** Tolerancia de ±2% para IA: ninguna candidata la cumple
+(la mejor, la gaussiana inversa, da −7,9%) y IA > 0 usa la distribución empírica. Error de la media
+de IA simulada: −0,14%. El ±2% se justifica porque λ entra linealmente en ρ y el modelo cambia de
+estable a colapsado entre ρ = 0,75 y 0,81.
+
+## 3bis. Convenciones de la simulación (fase 2)
 
 ### D24. Detalles de implementación
 
@@ -277,7 +283,7 @@ estable. Alternativas:
   secuencia de trabajos (números aleatorios comunes). Réplica r usa la semilla 2026 + r.
 - Diagnósticos adicionales: NQ promedio (integral en el tiempo) y NQ máximo.
 
-### D25. Colapso por reparto (hallazgo de la fase 2, a discutir)
+### D25. Colapso por reparto (hallazgo de la fase 2)
 
 Con FIFO y W finito, si se forma cola el primero casi siempre ya esperó más que W y arranca
 repartido. La penalización (15% por máquina adicional, sin tope) puede multiplicar la duración: un
@@ -293,7 +299,32 @@ cola y realimenta el reparto. Corridas de diagnóstico (1 réplica, TF = 1.000.0
 
 Con el λ de los datos (ρ = 0,73 en M0), los escenarios 1 a 6, 8 y 9 son estables y el 7 colapsa
 (PEC se duplica de TF = 1M a 2M). En un sistema inestable las medias crecen con TF y no
-representan un estado estacionario: hay que definir cómo se reportan.
+representan un estado estacionario.
+
+**Decisión (grupo, 09/12/2026):** el escenario 7 se reporta como **inestable**. No se informan sus
+medias de 10 años como valores de estado estacionario; se reportan PUG frente a PUG_util, PTR, la
+cola al final de cada año (NQ_a1 a NQ_a10) y la espera durante el primer año (PEC1A), que es un
+horizonte fijo comparable entre escenarios.
+
+### D26. Metaestabilidad y forma de reportar (grupo, 09/12/2026)
+
+Las corridas de 10 años muestran que con FIFO y W finito el clúster base (ρ = 0,75) es
+**metaestable**: funciona años con cola casi vacía y, ante una ráfaga, entra en el régimen de
+colapso por reparto (D25) y no se recupera. En las 10 primeras réplicas colapsaron 1 del
+escenario 1 y 5 del escenario 3; ninguna de los escenarios 2, 4, 5, 6, 8 y 9; todas las del 7.
+
+Decisión:
+
+- **Criterio de colapso:** más de 1.000 trabajos en cola al final de algún año. En las réplicas
+  estables la cola a fin de año nunca pasa de unos pocos trabajos (con picos transitorios de hasta
+  unos 1.000 con W = HV); en las colapsadas supera los 450.000 al año 10.
+- **Reporte:** por escenario, cantidad de réplicas colapsadas y año del colapso; métricas con media
+  ± IC 95% **solo sobre las réplicas estables**; el régimen colapsado se describe aparte (como el
+  escenario 7). La media sobre todas las réplicas se conserva en el CSV, pero no se usa en el paper.
+- **Réplicas extra:** 40 réplicas más de los escenarios 1 y 3 (réplicas 10 a 49, semillas 2036 a
+  2075) para estimar la proporción de colapsos con 50 réplicas.
+- Implementación: `resultados.py` → `results/tables/colapso_por_replica.csv` y
+  `results/tables/resultados_escenarios.csv`.
 
 ## 4. Herramientas
 

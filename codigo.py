@@ -47,6 +47,7 @@ import heapq
 import json
 import math
 import os
+import sys
 import time
 from collections import deque
 from multiprocessing import Pool
@@ -58,6 +59,7 @@ from scipy import stats
 HV = float("inf")
 TF_10_ANIOS = 5_256_000          # min
 UMBRAL_PEL = 60                  # min: espera "larga"
+ANIO = 525_600                   # min: horizonte de los diagnósticos de estabilidad
 PENALIZACION_REPARTO = 0.15      # por máquina adicional
 CLASES = (1, 2, 3, 4)
 RUTA_PARAMS = Path(__file__).resolve().parent / "results" / "fdp_params.json"
@@ -244,6 +246,10 @@ def simular(n2, n8, POL, W, R, TF, gen, verificar=False, traza=None):
     NTC = [0] * 5
     SET = [0.0] * 5
     SNQ = 0.0                               # integral de NQ en el tiempo (diagnóstico)
+    NIC1A = [0] * 5                         # intentos iniciados durante el primer año
+    SEC1A = [0.0] * 5                       # suma de esperas de esos intentos
+    NQ_ANUAL = []                           # NQ al cumplirse cada año (mientras hay llegadas)
+    proximo_corte = ANIO
     NQ_MAX = 0
     orden_cola = 0                          # número de entrada a la cola
     orden_evento = 0                        # desempate del heap
@@ -341,6 +347,9 @@ def simular(n2, n8, POL, W, R, TF, gen, verificar=False, traza=None):
         if espera > UMBRAL_PEL:
             NEL[c] += 1
         e[_ET] += espera
+        if T <= ANIO:
+            NIC1A[c] += 1
+            SEC1A[c] += espera
         falla = e[_RI] < e[_NF]
         DUR = generar_DUR(c, falla)
         if repartido:
@@ -409,6 +418,10 @@ def simular(n2, n8, POL, W, R, TF, gen, verificar=False, traza=None):
     # ---------------- Bucle principal ----------------
     while True:
         tps = TPS[0][0] if TPS else HV
+        t_prox = min(tps, TPLL, TPW)
+        while t_prox >= proximo_corte and proximo_corte <= TF:
+            NQ_ANUAL.append(NQ)             # NQ no cambia entre eventos
+            proximo_corte += ANIO
         if tps <= TPLL and tps <= TPW:
             if tps == HV:
                 break                       # sin eventos pendientes: fin del vaciamiento
@@ -472,6 +485,9 @@ def simular(n2, n8, POL, W, R, TF, gen, verificar=False, traza=None):
         res[f"PEL_{c}"] = 100 * div(NEL[c], NIC[c])
         res[f"PET_{c}"] = div(SET[c], NTC[c])
         res[f"NIC_{c}"] = NIC[c]
+        res[f"PEC1A_{c}"] = div(SEC1A[c], NIC1A[c])
+    for i, nq in enumerate(NQ_ANUAL, start=1):
+        res[f"NQ_a{i}"] = nq
     return res
 
 
@@ -480,7 +496,8 @@ def simular(n2, n8, POL, W, R, TF, gen, verificar=False, traza=None):
 # =============================================================================
 METRICAS = (["PEC_1", "PEC_2", "PEC_3", "PEC_4", "PEL_1", "PEL_2", "PEL_3", "PEL_4",
              "PET_1", "PET_2", "PET_3", "PET_4", "PUG", "PUG_util", "PTR", "PGF", "PTA",
-             "NQ_prom", "NQ_max", "NT", "NI", "T_fin"])
+             "PEC1A_1", "PEC1A_2", "PEC1A_3", "PEC1A_4", "NQ_prom", "NQ_max", "NT", "NI", "T_fin"]
+            + [f"NQ_a{i}" for i in range(1, 11)])
 
 
 def correr_replica(args):
@@ -507,6 +524,8 @@ def resumir(filas):
         fila = dict(escenario=num, nombre=g["nombre"].iloc[0], replicas=n)
         t = stats.t.ppf(0.975, n - 1) if n > 1 else float("nan")
         for m in METRICAS:
+            if m not in g:
+                continue                    # p. ej., NQ_a10 en corridas cortas
             x = g[m].astype(float)
             fila[m] = x.mean()
             fila[f"{m}_ic95"] = t * x.std(ddof=1) / math.sqrt(n) if n > 1 else float("nan")
@@ -514,20 +533,82 @@ def resumir(filas):
     return pd.DataFrame(salida)
 
 
+def hardware():
+    """Modelo de procesador, núcleos físicos y memoria (Windows; en otro sistema devuelve lo disponible)."""
+    info = dict(procesador_modelo=None, nucleos_fisicos=None, memoria_gb=None)
+    try:
+        import winreg
+        k = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0")
+        info["procesador_modelo"] = winreg.QueryValueEx(k, "ProcessorNameString")[0].strip()
+        import ctypes
+
+        class _MEM(ctypes.Structure):
+            _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
+                        ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                        ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                        ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                        ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+        m = _MEM()
+        m.dwLength = ctypes.sizeof(_MEM)
+        ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+        info["memoria_gb"] = round(m.ullTotalPhys / 2**30, 1)
+        buf = ctypes.c_ulong(0)
+        ctypes.windll.kernel32.GetLogicalProcessorInformationEx(0, None, ctypes.byref(buf))
+        raw = ctypes.create_string_buffer(buf.value)
+        if ctypes.windll.kernel32.GetLogicalProcessorInformationEx(0, raw, ctypes.byref(buf)):
+            n, off = 0, 0
+            while off < buf.value:
+                size = int.from_bytes(raw.raw[off + 4:off + 8], "little")
+                n += 1
+                off += size
+            info["nucleos_fisicos"] = n
+    except Exception:
+        pass
+    return info
+
+
+def guardar_entorno(ruta, a, segundos, filas):
+    """Registra versiones, hardware y tiempos de la corrida (para la sección Entorno del paper)."""
+    import platform
+    import matplotlib
+    import pandas as pd
+    import scipy
+    try:
+        from importlib.metadata import version
+        v_fitter = version("fitter")
+    except Exception:
+        v_fitter = None
+    entorno = dict(python=platform.python_version(), sistema=platform.platform(), procesador=platform.processor(),
+                   **hardware(),
+                   nucleos_logicos=os.cpu_count(), procesos=a.procesos, numpy=np.__version__, pandas=pd.__version__,
+                   scipy=scipy.__version__, matplotlib=matplotlib.__version__, fitter=v_fitter,
+                   escenarios=sorted({f['escenario'] for f in filas}), replicas=a.replicas, primera_replica=a.desde,
+                   tf_min=a.tf,
+                   semilla_base=a.semilla, segundos_totales=segundos,
+                   segundos_por_corrida_prom=float(np.mean([f['segundos'] for f in filas])),
+                   trabajos_por_corrida_prom=float(np.mean([f['NT'] for f in filas])))
+    with open(ruta, "w", encoding="utf-8") as f:
+        json.dump(entorno, f, ensure_ascii=False, indent=1)
+
+
 def main():
     p = argparse.ArgumentParser(description="Simulación del clúster de GPUs (evento a evento)")
     p.add_argument("--escenarios", nargs="+", required=True, help="números 1 a 9, o 'todos'")
     p.add_argument("--replicas", type=int, default=10)
+    p.add_argument("--desde", type=int, default=0,
+                   help="índice de la primera réplica (semilla = semilla base + réplica); sirve para agregar réplicas")
     p.add_argument("--tf", type=float, default=TF_10_ANIOS, help="tiempo final en minutos")
     p.add_argument("--semilla", type=int, default=2026)
     p.add_argument("--procesos", type=int, default=os.cpu_count())
     p.add_argument("--salida", default="results/tables/escenarios",
                    help="prefijo de los CSV (se agrega _replicas.csv y _resumen.csv)")
     a = p.parse_args()
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     nums = list(ESCENARIOS) if a.escenarios == ["todos"] else [int(x) for x in a.escenarios]
 
-    tareas = [(n, r, a.tf, a.semilla, str(RUTA_PARAMS)) for n in nums for r in range(a.replicas)]
-    print(f"{len(tareas)} corridas (escenarios {nums}, {a.replicas} réplicas, TF = {a.tf:,.0f} min) "
+    tareas = [(n, r, a.tf, a.semilla, str(RUTA_PARAMS)) for n in nums for r in range(a.desde, a.desde + a.replicas)]
+    print(f"{len(tareas)} corridas (escenarios {nums}, {a.replicas} réplicas desde la {a.desde}, TF = {a.tf:,.0f} min) "
           f"en {a.procesos} procesos")
     t0 = time.perf_counter()
     with Pool(a.procesos) as pool:
@@ -540,6 +621,7 @@ def main():
 
     import pandas as pd
     Path(a.salida).parent.mkdir(parents=True, exist_ok=True)
+    guardar_entorno(f"{a.salida}_entorno.json", a, time.perf_counter() - t0, filas)
     pd.DataFrame(filas).sort_values(["escenario", "replica"]).to_csv(f"{a.salida}_replicas.csv", index=False)
     resumen = resumir(filas)
     resumen.to_csv(f"{a.salida}_resumen.csv", index=False)

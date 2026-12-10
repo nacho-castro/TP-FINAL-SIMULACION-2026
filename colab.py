@@ -455,6 +455,9 @@ CANDIDATAS = ["expon", "gamma", "lognorm", "weibull_min", "exponweib", "fisk", "
               "pareto", "lomax", "invgauss", "loglaplace", "betaprime", "invweibull"]
 KS_MARGEN = 0.02
 TOL_MEDIA = 0.10
+# IA: tolerancia más estricta (docs/decisiones.md, D23). lambda entra linealmente en la carga y el
+# modelo cambia de estable a colapsado entre rho = 0,75 y 0,81, así que IA no puede sesgar lambda.
+TOL_MEDIA_IA = 0.02
 N_MC = 1_000_000
 
 
@@ -491,7 +494,7 @@ def media_generada(spec, semilla):
     return muestrear(spec, N_MC, np.random.default_rng(semilla)).mean()
 
 
-def ajustar(nombre, x):
+def ajustar(nombre, x, tol=TOL_MEDIA):
     f = Fitter(x, distributions=CANDIDATAS, timeout=600, bins=100)
     f.fit()
     filas = []
@@ -507,7 +510,7 @@ def ajustar(nombre, x):
                           args=spec["args"]))
     tabla = pd.DataFrame(filas).sort_values("ks").reset_index(drop=True)
     tabla["apta_forma"] = tabla["ks"] <= tabla["ks"].min() + KS_MARGEN
-    tabla["apta_media"] = tabla["error_media"].abs() <= TOL_MEDIA
+    tabla["apta_media"] = tabla["error_media"].abs() <= tol
     tabla["error_media_verif"] = np.nan
     spec = None
     for i, fila in tabla[tabla["apta_forma"] & tabla["apta_media"]].iterrows():
@@ -515,14 +518,14 @@ def ajustar(nombre, x):
                          args=fila["args"], x_max=float(x.max()), ks=float(fila["ks"]))
         err_verif = media_generada(candidata, SEMILLA + 1) / x.mean() - 1  # muestra independiente
         tabla.loc[i, "error_media_verif"] = err_verif
-        if abs(err_verif) <= TOL_MEDIA:
+        if abs(err_verif) <= tol:
             candidata["error_media"] = float(err_verif)
             spec = candidata
             break
     if spec is None:
         spec = dict(tipo="empirica", valores=np.round(np.sort(x), 4).tolist(),
                     motivo=f"Ninguna candidata con KS <= KS_min + {KS_MARGEN} conserva la media "
-                           f"con error <= {TOL_MEDIA:.0%} (n = {N_MC:,} valores generados)")
+                           f"con error <= {tol:.0%} (n = {N_MC:,} valores generados)")
     spec.update(n=int(len(x)), media_real=float(x.mean()))
     print(f"\n--- {nombre} (n = {len(x)}, media real = {x.mean():.3f}) ---")
     print(tabla.head(6)[["dist", "ks", "media_fdp", "error_media", "error_media_verif"]]
@@ -536,7 +539,7 @@ tablas_ajuste = []
 
 # IA: mezcla. Con probabilidad p0 el envío es simultáneo al anterior (IA = 0); si no, IA ~ FDP
 # ajustada solo sobre los IA > 0 (docs/decisiones.md, D19).
-spec_IA_pos, t = ajustar("IA > 0", IA[IA > 0])
+spec_IA_pos, t = ajustar("IA > 0", IA[IA > 0], tol=TOL_MEDIA_IA)
 tablas_ajuste.append(t)
 spec_IA = dict(tipo="mezcla_cero", p0=P0_IA, positivos=spec_IA_pos, n=int(len(IA)),
                media_real=float(IA.mean()))
