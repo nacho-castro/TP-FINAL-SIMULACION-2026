@@ -3,7 +3,7 @@ Genera la presentación oral del TP (10 minutos) con python-pptx.
 
 Salida: ENTREGA/Presentacion TP Final.pptx
 Los números salen de results/tables/resultados_escenarios.csv y results/fdp_params.json; las figuras,
-de Graficos/ y Diagrama/ (generadas por colab.py, resultados.py y Diagrama/diagrama.py).
+de Graficos/ y Diagrama/ (generadas por colab.py y EXTRAS/scripts/diagrama.py).
 Cada diapositiva tiene notas del orador con el guion.
 
 Uso:  python EXTRAS/scripts/armar_presentacion.py
@@ -256,7 +256,7 @@ def main():
           [[("Criterio de ajuste (Fitter): ", {"negrita": True}),
             ("mejor forma (KS) y media dentro de ±10%; si ninguna cumple, empírica", {})]],
           tam=14, ancla=MSO_ANCHOR.MIDDLE)
-    imagen(s, "Graficos/comparacion_dur.png", 6.5, 1.85, w=6.25, h=5.15, nombre="Comparación DUR")
+    imagen(s, "Graficos/comparacion_dur.jpg", 6.5, 1.85, w=6.25, h=5.15, nombre="Comparación DUR")
     pie(s, n)
     notas(s, "Usamos las trazas públicas de Microsoft. Después de depurar quedaron 111.561 trabajos. Las duraciones "
              "tienen colas muy pesadas: el 1% de los trabajos consume más de la mitad de los GPU-minutos. Por eso "
@@ -279,7 +279,7 @@ def main():
               [[(t, {"negrita": True, "color": NAVY, "tam": 16})], [(d, {"tam": 14})]], espacio=2)
     texto(s, MARGEN, 6.8, 6.6, 0.4, "Verificado con 21 pruebas automáticas y casos calculados a mano",
           tam=13, italica=True, color=GRIS)
-    imagen(s, "Diagrama/diagrama_flujo.png", 7.6, 1.6, w=5.2, h=5.45, nombre="Diagrama de flujo")
+    imagen(s, "Diagrama/diagrama_flujo.jpg", 7.6, 1.6, w=5.2, h=5.45, nombre="Diagrama de flujo")
     pie(s, n)
     notas(s, "La metodología es Evento a Evento con tres eventos: llegada, fin de un intento y vencimiento de la "
              "espera W del primero de la cola. Corregimos la clasificación de variables según la devolución: el "
@@ -331,7 +331,7 @@ def main():
            [("En colapso: ", {"negrita": True}),
             (f"PUG {num(c1['PUG'], 0)}%, pero útil solo {num(c1['PUG_util'], 0)}%", {})]],
           tam=14)
-    imagen(s, "Graficos/cola_anual.png", 4.5, 1.9, w=8.3, h=5.0, nombre="Cola anual")
+    imagen(s, "Graficos/cola_anual.jpg", 4.5, 1.9, w=8.3, h=5.0, nombre="Cola anual")
     pie(s, n)
     notas(s, f"El hallazgo principal: con FIFO estricto y reparto permitido el sistema es metaestable. En el "
              f"escenario base colapsó el {num(p1['pct_colapsadas'], 0)}% de las réplicas, en años distintos. La "
@@ -344,7 +344,7 @@ def main():
     s = prs.slides.add_slide(vacio); n += 1
     titulo(s, "El backfilling elimina la espera de los trabajos chicos",
            "Espera promedio por clase (réplicas estables, IC 95%)")
-    imagen(s, "Graficos/espera_por_clase.png", MARGEN, 1.85, w=7.6, h=5.1, nombre="Espera por clase")
+    imagen(s, "Graficos/espera_por_clase.jpg", MARGEN, 1.85, w=7.6, h=5.1, nombre="Espera por clase")
     hall = [("0 de 10", "réplicas colapsadas con backfilling, con cualquier W"),
             (f"{num(est.loc[2, 'PEC_1'], 1)} → {num(est.loc[10, 'PEC_1'], 0)} min",
              "espera de la clase 1 sin reparto (FIFO → BF)"),

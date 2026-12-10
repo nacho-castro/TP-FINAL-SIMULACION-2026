@@ -1,71 +1,63 @@
 # -*- coding: utf-8 -*-
 """
 TP FINAL SIMULACIÓN - UTN FRBA
-Clúster de GPUs compartido: colas con localidad, reparto de trabajos y reintentos
+Clúster de GPUs compartido: colas con localidad, reparto de trabajos y reintentos.
 
-Simulación Evento a Evento. Las decisiones de modelado están en EXTRAS/docs/decisiones.md.
+Simulación Evento a Evento. El código sigue el diagrama de flujo (Diagrama/diagrama_flujo.jpg) y el de
+subrutinas (Diagrama/subrutinas.jpg).
 
 ---------------- ESCENARIO ----------------
 - Hay M máquinas de 2 y 8 GPUs (base: 321 de 2 y 231 de 8 = 2.490 GPUs).
-- Llegan trabajos de entrenamiento. Cada uno pide K GPUs.
-- Arranca solo si consigue las K GPUs al mismo tiempo.
+- Llegan trabajos de entrenamiento. Cada uno pide K GPUs y arranca solo si consigue las K a la vez.
 
-Colocación local (usar la menor cantidad de máquinas):
-- K <= 2     : una máquina con K libres (primero las de 2, si no una de 8)
+Colocación local (la menor cantidad de máquinas):
+- K <= 2     : una máquina con K libres (primero las de 2; si no hay, una de 8)
 - 2 < K <= 8 : una máquina de 8 con K libres
-- K > 8      : ceil(K/8) máquinas de 8 totalmente libres (ocupa solo K GPUs)
-- Entre máquinas del mismo tipo se elige la de menos GPUs libres (empate: menor índice).
+- K > 8      : ceil(K/8) máquinas de 8 totalmente libres
+- Entre máquinas del mismo tipo, la de menos GPUs libres (best fit; empate: menor número de máquina).
 
 Reglas:
-- W: si el primero de la cola espera W min, puede arrancar repartido
-     (en GPUs sueltas, tomando primero las máquinas con más libres).
-     Duración = DUR * (1 + 0,15 * máquinas adicionales), adicionales = usadas - ceil(K/8)
-- POL: FIFO estricto o FIFO con backfilling (uno de atrás se adelanta si entra local).
-- R: si un intento falla y quedan reintentos, vuelve al final de la cola (TE nuevo).
-     Si no quedan, se abandona.
+- W  : si el primero de la cola lleva W min esperando, puede arrancar repartido en GPUs sueltas
+       (primero las máquinas con más libres). Duración = DUR * (1 + 0,15 * máquinas adicionales),
+       con máquinas adicionales = máquinas usadas - ceil(K/8).
+- POL: FIFO estricto ("FIFO") o FIFO con backfilling ("BF": uno de atrás se adelanta si entra local).
+- R  : si un intento falla y quedan reintentos, el trabajo vuelve al final de la cola (TE = T).
+       Si no quedan, se abandona.
 
 ---------------- VARIABLES ----------------
-Datos      : IA, K, DUR(c, resultado), NF(c)          (results/fdp_params.json, generado por colab.py)
+Datos      : IA, K, NF(c), DUR(c, falla)       (results/fdp_params.json, generado por colab.py)
 Control    : M, POL (categórica: FIFO / BF), W, R
 Estado     : GL(m), NQ
-Atributos  : trabajo en cola i: K(i), TE(i), RI(i), NF(i), ET(i)
-             intento en ejecución j: ASIG(j, m) (+ los atributos del trabajo)
-TEF        : TPLL, TPS(j) (heap), TPW
-Resultado  : PEC(c), PEL(c), PET(c), PUG, PUG_util, PTR, PGF, PTA
+Atributos  : trabajo en cola: K, c, TE, RI, NF, ET;  intento en ejecución j: ASIG(j, m)
+TEF        : TPLL, TPS(j), TPW
+Resultados : PEC(c), PEL(c), PET(c), PUG, PTR, PGF, PTA
 
----------------- METODOLOGÍA ----------------
-Evento a evento. Unidad: minutos. TF = 10 años (5.256.000 min), con vaciamiento (TPLL = HV).
+Unidad: minutos. TF = 10 años (5.256.000 min), con vaciamiento (TPLL = HV).
 Ante eventos simultáneos se procesa primero Fin(j), después Llegada y por último Vence W.
 
-Uso:
-    python codigo.py --escenarios todos --replicas 10 --tf 5256000
-    python codigo.py --escenarios 1 --replicas 1 --tf 100000      (corrida corta)
+Uso:  python codigo.py      (corre una réplica del escenario base y muestra los resultados)
 """
 
-import argparse
 import heapq
 import json
 import math
-import os
-import sys
 import time
 from collections import deque
-from multiprocessing import Pool
 from pathlib import Path
 
 import numpy as np
 from scipy import stats
 
 HV = float("inf")
-TF_10_ANIOS = 5_256_000          # min
+TF = 5_256_000                   # min (10 años)
+ANIO = 525_600                   # min
 UMBRAL_PEL = 60                  # min: espera "larga"
-ANIO = 525_600                   # min: horizonte de los diagnósticos de estabilidad
 PENALIZACION_REPARTO = 0.15      # por máquina adicional
 CLASES = (1, 2, 3, 4)
 RUTA_PARAMS = Path(__file__).resolve().parent / "results" / "fdp_params.json"
 
 # =============================================================================
-# ESCENARIOS
+# ESCENARIOS (variables de control)
 # =============================================================================
 ESCENARIOS = {
     1: dict(nombre="Base", factor_M=1.0, POL="FIFO", W=30, R=3),
@@ -77,7 +69,6 @@ ESCENARIOS = {
     7: dict(nombre="Clúster reducido (0,8 M0)", factor_M=0.8, POL="FIFO", W=30, R=3),
     8: dict(nombre="Clúster ampliado (1,2 M0)", factor_M=1.2, POL="FIFO", W=30, R=3),
     9: dict(nombre="Sin reintentos (R = 0)", factor_M=1.0, POL="FIFO", W=30, R=0),
-    # Escenario adicional (fase 4): respalda la recomendación final (BF sin reparto).
     10: dict(nombre="Backfilling sin reparto (BF, W = HV)", factor_M=1.0, POL="BF", W=HV, R=3),
 }
 
@@ -89,7 +80,7 @@ def cargar_parametros(ruta=RUTA_PARAMS):
 
 
 def composicion(params, factor):
-    """Máquinas de 2 y de 8 GPUs para un clúster de factor * M0 (se escala cada tipo y se redondea)."""
+    """Máquinas de 2 y de 8 GPUs para un clúster de factor * M0."""
     base = params["cluster"]["maquinas_por_tipo"]
     return round(base["2"] * factor), round(base["8"] * factor)
 
@@ -138,224 +129,159 @@ def muestrear(spec, n, rng):
     return valores[np.minimum(np.searchsorted(acumulada, u, side="right"), len(valores) - 1)]
 
 
-class _Flujo:
-    """Flujo de valores de una variable: genera por lotes (vectorizado) y entrega de a uno."""
-
-    __slots__ = ("spec", "rng", "tam", "buf", "i")
-
-    def __init__(self, spec, rng, tam):
-        self.spec, self.rng, self.tam = spec, rng, tam
-        self.buf, self.i = [], 0
-
-    def siguiente(self):
-        if self.i >= len(self.buf):
-            self.buf, self.i = muestrear(self.spec, self.tam, self.rng).tolist(), 0
-        v = self.buf[self.i]
-        self.i += 1
-        return v
-
-
 class Generador:
     """
     Subrutinas generar_IA(), generar_K(), generar_NF(clase) y generar_DUR(clase, falla).
-    Cada variable tiene su propio flujo de números aleatorios (derivado de la semilla), así que con la
-    misma semilla todos los escenarios reciben la misma secuencia de trabajos (números aleatorios
-    comunes), lo que reduce la varianza al comparar escenarios.
+    Cada variable tiene su propio flujo de números aleatorios (derivado de la semilla): con la misma
+    semilla todos los escenarios reciben la misma secuencia de trabajos (números aleatorios comunes).
+    Por velocidad, los valores se generan de a LOTE y se entregan de a uno.
     """
+    LOTE = 8192
 
-    def __init__(self, params, semilla, tam_lote=8192):
-        hijos = iter(np.random.SeedSequence(semilla).spawn(14))
+    def __init__(self, params, semilla):
+        claves = (["IA", "K"] + [("NF", c) for c in CLASES]
+                  + [("DUR", c, falla) for c in CLASES for falla in (False, True)])
+        specs = ([params["IA"], params["K"]] + [params["NF"][str(c)] for c in CLASES]
+                 + [params["DUR"][str(c)]["fallido" if falla else "exitoso"]
+                    for c in CLASES for falla in (False, True)])
+        semillas = np.random.SeedSequence(semilla).spawn(len(claves))
+        self.spec = dict(zip(claves, specs))
+        self.rng = {clave: np.random.default_rng(s) for clave, s in zip(claves, semillas)}
+        self.pendientes = {clave: [] for clave in claves}
 
-        def flujo(spec):
-            return _Flujo(spec, np.random.default_rng(next(hijos)), tam_lote)
-
-        self._IA = flujo(params["IA"])
-        self._K = flujo(params["K"])
-        self._NF = {c: flujo(params["NF"][str(c)]) for c in CLASES}
-        self._DUR = {(c, falla): flujo(params["DUR"][str(c)]["fallido" if falla else "exitoso"])
-                     for c in CLASES for falla in (False, True)}
+    def _siguiente(self, clave):
+        if not self.pendientes[clave]:
+            lote = muestrear(self.spec[clave], self.LOTE, self.rng[clave]).tolist()
+            self.pendientes[clave] = lote[::-1]          # se entregan en orden con pop()
+        return self.pendientes[clave].pop()
 
     def generar_IA(self):
-        return self._IA.siguiente()
+        return self._siguiente("IA")
 
     def generar_K(self):
-        return int(self._K.siguiente())
+        return int(self._siguiente("K"))
 
     def generar_NF(self, clase):
-        return int(self._NF[clase].siguiente())
+        return int(self._siguiente(("NF", clase)))
 
     def generar_DUR(self, clase, falla):
-        return self._DUR[(clase, falla)].siguiente()
+        return self._siguiente(("DUR", clase, falla))
 
 
 # =============================================================================
 # SIMULACIÓN EVENTO A EVENTO
 # =============================================================================
 
-# Atributos de un trabajo en cola (lista mutable)
-_ORDEN, _K, _CLASE, _TE, _RI, _NF, _ET, _ID, _EN_COLA = range(9)
-
-
-def simular(n2, n8, POL, W, R, TF, gen, verificar=False, traza=None):
+def simular(n2, n8, POL, W, R, TF, gen):
     """
-    Simula el clúster con n2 máquinas de 2 GPUs y n8 de 8 GPUs.
-
-    POL       : "FIFO" o "BF"
-    W         : espera máxima del primero de la cola antes de poder repartir (HV = nunca)
-    R         : reintentos máximos
-    TF        : tiempo final de llegadas (después hay vaciamiento)
-    gen       : objeto con generar_IA, generar_K, generar_NF(clase), generar_DUR(clase, falla)
-    verificar : chequea los invariantes del estado después de cada evento (lento; para tests)
-    traza     : lista donde se registran los eventos (para tests), o None
-
+    Simula el clúster con n2 máquinas de 2 GPUs (m = 0 .. n2-1) y n8 de 8 GPUs (m = n2 .. M-1).
+    gen: objeto con generar_IA(), generar_K(), generar_NF(clase) y generar_DUR(clase, falla).
     Devuelve un dict con los resultados.
     """
-    if POL not in ("FIFO", "BF"):
-        raise ValueError("POL debe ser 'FIFO' o 'BF'")
-    BF = POL == "BF"
-    generar_IA, generar_K = gen.generar_IA, gen.generar_K
-    generar_NF, generar_DUR = gen.generar_NF, gen.generar_DUR
-    heappush, heappop = heapq.heappush, heapq.heappop
-
-    # ---------------- Estado ----------------
-    CAP = [2] * n2 + [8] * n8               # capacidad de cada máquina (parámetro)
     M = n2 + n8
-    GT = 2 * n2 + 8 * n8
-    GL = CAP[:]                             # GL(m): GPUs libres en la máquina m
-    C2 = [set() for _ in range(3)]          # C2[g]: máquinas de 2 GPUs con g libres
-    C8 = [set() for _ in range(9)]          # C8[g]: máquinas de 8 GPUs con g libres
-    CUBO = [C2 if c == 2 else C8 for c in CAP]
-    for m in range(M):
-        CUBO[m][CAP[m]].add(m)
-    GLT = GT                                # GPUs libres totales (= suma de GL)
+    CAP = np.array([2] * n2 + [8] * n8)     # capacidad de cada máquina
+    GT = int(CAP.sum())                     # GPUs totales
 
-    cola = deque()                          # cola FIFO (con borrado diferido de los adelantados)
-    colaK = {}                              # K -> subcola FIFO de los trabajos que piden K (para BF)
-    NQ = 0
-
-    # ---------------- TEF ----------------
+    # ---------------- Condiciones iniciales ----------------
+    # Estado
+    GL = CAP.copy()                         # GL(m): GPUs libres en la máquina m
+    NQ = 0                                  # trabajos en cola
+    cola = deque()                          # trabajos en cola, en orden de llegada
+    # TEF
     T = 0.0
     TPLL = 0.0
     TPW = HV
-    TPS = []                                # heap de (TPS(j), orden, trabajo, ASIG(j), falla)
-
-    # ---------------- Acumuladores ----------------
-    NT = NI = NTR = NTA = 0
-    SGU = SGK = SGF = 0.0
-    NIC = [0] * 5
-    SEC = [0.0] * 5
-    NEL = [0] * 5
-    NTC = [0] * 5
-    SET = [0.0] * 5
-    SNQ = 0.0                               # integral de NQ en el tiempo (diagnóstico)
-    NIC1A = [0] * 5                         # intentos iniciados durante el primer año
-    SEC1A = [0.0] * 5                       # suma de esperas de esos intentos
-    NQ_ANUAL = []                           # NQ al cumplirse cada año (mientras hay llegadas)
-    proximo_corte = ANIO
+    TPS = []                                # heap de (TPS(j), nro, trabajo, ASIG(j), falla)
+    nro_intento = 0                         # desempate entre TPS(j) iguales
+    # Acumuladores
+    NT = NI = NTR = NTA = 0                 # trabajos, intentos, intentos repartidos, abandonos
+    SGU = SGK = SGF = 0.0                   # GPU-min usados, GPU-min sin penalización, GPU-min fallidos
+    NIC = [0] * 5                           # intentos iniciados por clase
+    SEC = [0.0] * 5                         # suma de esperas por clase
+    NEL = [0] * 5                           # intentos con espera > 60 min por clase
+    NTC = [0] * 5                           # trabajos terminados por clase
+    SET = [0.0] * 5                         # suma de esperas totales por trabajo, por clase
+    # Diagnóstico de estabilidad (para detectar réplicas en que la cola crece sin límite)
+    SNQ = 0.0                               # integral de NQ en el tiempo
     NQ_MAX = 0
-    orden_cola = 0                          # número de entrada a la cola
-    orden_evento = 0                        # desempate del heap
+    NQ_ANUAL = []                           # NQ al cumplirse cada año simulado
+    proximo_anio = ANIO
+    NIC1A = [0] * 5                         # intentos iniciados en el primer año, por clase
+    SEC1A = [0.0] * 5                       # suma de sus esperas
 
-    # ---------------- Subrutinas del estado ----------------
-    def ocupar(m, x):
-        nonlocal GLT
-        g = GL[m]
-        cubo = CUBO[m]
-        cubo[g].remove(m)
-        GL[m] = g - x
-        cubo[g - x].add(m)
-        GLT -= x
+    # ---------------- Subrutinas de colocación ----------------
+    def CL(K):
+        """¿Entra local? (con las GPUs libres de ahora)"""
+        if K <= 2:
+            return GL[:n2].max(initial=0) >= K or GL[n2:].max(initial=0) >= K
+        if K <= 8:
+            return GL[n2:].max(initial=0) >= K
+        return np.count_nonzero(GL[n2:] == 8) >= math.ceil(K / 8)
 
-    def liberar(asig):
-        nonlocal GLT
-        for m, x in asig:
-            g = GL[m]
-            cubo = CUBO[m]
-            cubo[g].remove(m)
-            GL[m] = g + x
-            cubo[g + x].add(m)
-            GLT += x
+    def CR(K):
+        """¿Entra repartido? (GPUs libres totales >= K)"""
+        return GL.sum() >= K
 
-    def k_max_local():
-        """Mayor K que entra local: CL(K) <=> K <= k_max_local()."""
-        g8 = 8
-        while g8 > 0 and not C8[g8]:
-            g8 -= 1
-        g2 = 2 if C2[2] else (1 if C2[1] else 0)
-        return max(g2, g8, 8 * len(C8[8]))
+    def mejor_ajuste(desde, hasta, K):
+        """Máquina entre desde y hasta-1 con menos GPUs libres entre las que tienen al menos K (o None)."""
+        libres = GL[desde:hasta]
+        candidatas = np.flatnonzero(libres >= K)
+        if candidatas.size == 0:
+            return None
+        return desde + int(candidatas[np.argmin(libres[candidatas])])
 
     def colocar_local(K):
-        """Colocación local con best fit. Supone CL(K). Devuelve ASIG = [(m, GPUs)]."""
+        """Colocación local. Supone CL(K). Ocupa las GPUs y devuelve ASIG = [(m, GPUs)]."""
         if K <= 2:
-            for g in range(K, 3):
-                if C2[g]:
-                    m = min(C2[g])
-                    ocupar(m, K)
-                    return [(m, K)]
-        if K <= 8:
-            for g in range(K, 9):
-                if C8[g]:
-                    m = min(C8[g])
-                    ocupar(m, K)
-                    return [(m, K)]
-        asig, resto = [], K
-        for m in sorted(C8[8])[:(K + 7) // 8]:
-            x = min(8, resto)
-            ocupar(m, x)
-            asig.append((m, x))
-            resto -= x
+            m = mejor_ajuste(0, n2, K)
+            if m is None:
+                m = mejor_ajuste(n2, M, K)
+            asig = [(m, K)]
+        elif K <= 8:
+            asig = [(mejor_ajuste(n2, M, K), K)]
+        else:
+            libres8 = n2 + np.flatnonzero(GL[n2:] == 8)[:math.ceil(K / 8)]
+            asig, resto = [], K
+            for m in libres8.tolist():
+                x = min(8, resto)
+                asig.append((m, x))
+                resto -= x
+        for m, x in asig:
+            GL[m] -= x
         return asig
 
     def colocar_repartido(K):
         """Reparto en GPUs sueltas, primero las máquinas con más libres. Supone CR(K)."""
         asig, resto = [], K
-        for g in range(8, 0, -1):
-            candidatas = (C8[g] | C2[g]) if g <= 2 else C8[g]
-            for m in sorted(candidatas):
-                x = min(g, resto)
-                ocupar(m, x)
-                asig.append((m, x))
-                resto -= x
-                if resto == 0:
-                    return asig
-        raise AssertionError("colocar_repartido sin GPUs suficientes")
+        for m in np.argsort(-GL, kind="stable").tolist():
+            x = min(int(GL[m]), resto)
+            asig.append((m, x))
+            resto -= x
+            if resto == 0:
+                break
+        for m, x in asig:
+            GL[m] -= x
+        return asig
 
-    def encolar(e):
-        nonlocal NQ, NQ_MAX, orden_cola
-        e[_ORDEN] = orden_cola
-        orden_cola += 1
-        e[_EN_COLA] = True
-        cola.append(e)
-        if BF:
-            colaK.setdefault(e[_K], deque()).append(e)
-        NQ += 1
-        if NQ > NQ_MAX:
-            NQ_MAX = NQ
-
-    def primero():
-        while not cola[0][_EN_COLA]:       # descartar los que arrancaron por backfilling
-            cola.popleft()
-        return cola[0]
-
-    def arrancar(e, asig, repartido, adelantado):
-        """Inicio de un intento: acumula esperas y GPU-min y programa TPS(j)."""
-        nonlocal NQ, NI, NTR, SGU, SGK, SGF, orden_evento
-        K, c = e[_K], e[_CLASE]
-        e[_EN_COLA] = False
+    # ---------------- Subrutinas de arranque ----------------
+    def arrancar(e, asig, repartido):
+        """Inicio de un intento del trabajo e (ya sacado de la cola) en las GPUs ASIG."""
+        nonlocal NQ, NI, NTR, SGU, SGK, SGF, nro_intento
+        K, c = e["K"], e["c"]
         NQ -= 1
-        espera = T - e[_TE]
-        NIC[c] += 1
+        espera = T - e["TE"]
+        e["ET"] += espera
         SEC[c] += espera
+        NIC[c] += 1
         if espera > UMBRAL_PEL:
             NEL[c] += 1
-        e[_ET] += espera
         if T <= ANIO:
             NIC1A[c] += 1
             SEC1A[c] += espera
-        falla = e[_RI] < e[_NF]
-        DUR = generar_DUR(c, falla)
+        falla = e["RI"] < e["NF"]
+        DUR = gen.generar_DUR(c, falla)
         if repartido:
-            adicionales = max(0, len(asig) - (K + 7) // 8)
+            adicionales = max(0, len(asig) - math.ceil(K / 8))
             D = DUR * (1 + PENALIZACION_REPARTO * adicionales)
             NTR += 1
         else:
@@ -365,114 +291,91 @@ def simular(n2, n8, POL, W, R, TF, gen, verificar=False, traza=None):
         SGK += K * DUR
         if falla:
             SGF += K * D
-        heappush(TPS, (T + D, orden_evento, e, asig, falla))
-        orden_evento += 1
-        if verificar:
-            assert sum(x for _, x in asig) == K, "un intento arrancó con una cantidad de GPUs distinta de K"
-        if traza is not None:
-            traza.append(dict(evento="inicio", T=T, trabajo=e[_ID], orden_cola=e[_ORDEN], K=K, espera=espera,
-                              asig=list(asig), repartido=repartido, adelantado=adelantado, duracion=D,
-                              falla=falla))
+        heapq.heappush(TPS, (T + D, nro_intento, e, asig, falla))     # TPS(j) = T + D
+        nro_intento += 1
 
     def intentar_arranques():
-        """Arranca al primero mientras se pueda; con BF, adelanta los que entran local. Reprograma TPW."""
+        """Arranca al primero de la cola mientras se pueda; con BF, adelanta los que entran local."""
         nonlocal TPW
         while NQ > 0:
-            e = primero()
-            K = e[_K]
-            if K <= k_max_local():
+            e = cola[0]
+            if CL(e["K"]):
                 cola.popleft()
-                arrancar(e, colocar_local(K), False, False)
-            elif T >= e[_TE] + W and GLT >= K:
+                arrancar(e, colocar_local(e["K"]), repartido=False)
+            elif T >= e["TE"] + W and CR(e["K"]):
                 cola.popleft()
-                arrancar(e, colocar_repartido(K), True, False)
+                arrancar(e, colocar_repartido(e["K"]), repartido=True)
             else:
                 break
-        if BF and NQ > 0:
-            while True:
-                kmax = k_max_local()
-                elegido = None
-                for K, sub in colaK.items():
-                    if K <= kmax:
-                        while sub and not sub[0][_EN_COLA]:
-                            sub.popleft()
-                        if sub and (elegido is None or sub[0][_ORDEN] < elegido[_ORDEN]):
-                            elegido = sub[0]
-                if elegido is None:
-                    break
-                arrancar(elegido, colocar_local(elegido[_K]), False, True)
-        if NQ > 0:
-            limite = primero()[_TE] + W
-            TPW = limite if T < limite else HV
+        if POL == "BF":
+            i = 1                           # el primero ya se probó: busca desde el segundo
+            while i < len(cola):
+                e = cola[i]
+                if CL(e["K"]):
+                    del cola[i]
+                    arrancar(e, colocar_local(e["K"]), repartido=False)
+                else:
+                    i += 1
+        if NQ > 0 and T < cola[0]["TE"] + W:
+            TPW = cola[0]["TE"] + W
         else:
             TPW = HV
-
-    def chequear_invariantes():
-        asignadas = sum(x for (_, _, _, asig, _) in TPS for _, x in asig)
-        assert asignadas + GLT == GT, "GPUs asignadas + libres != total"
-        assert sum(GL) == GLT, "GLT desactualizado"
-        for m in range(M):
-            assert 0 <= GL[m] <= CAP[m], f"GL({m}) fuera de rango"
-            assert m in CUBO[m][GL[m]], f"máquina {m} en el grupo equivocado"
-        assert sum(map(len, C2)) + sum(map(len, C8)) == M
-        assert NQ == sum(1 for e in cola if e[_EN_COLA]), "NQ desactualizado"
 
     # ---------------- Bucle principal ----------------
     while True:
-        tps = TPS[0][0] if TPS else HV
-        t_prox = min(tps, TPLL, TPW)
-        while t_prox >= proximo_corte and proximo_corte <= TF:
+        tps = TPS[0][0] if TPS else HV      # TPS(j*): el menor
+        while min(tps, TPLL, TPW) >= proximo_anio and proximo_anio <= TF:
             NQ_ANUAL.append(NQ)             # NQ no cambia entre eventos
-            proximo_corte += ANIO
+            proximo_anio += ANIO
+
         if tps <= TPLL and tps <= TPW:
-            if tps == HV:
-                break                       # sin eventos pendientes: fin del vaciamiento
+            # ---- Evento FIN(j*) ----
             SNQ += NQ * (tps - T)
             T = tps
-            # ---- Evento Fin(j) ----
-            _, _, e, asig, falla = heappop(TPS)
-            liberar(asig)
-            if falla and e[_RI] < R:
-                # El reintento entra como registro nuevo: el anterior puede seguir referenciado
-                # (marcado fuera de cola) en las colas con borrado diferido.
-                e = e[:]
-                e[_RI] += 1
-                e[_TE] = T
-                encolar(e)
-                if traza is not None:
-                    traza.append(dict(evento="reintento", T=T, trabajo=e[_ID], TE=e[_TE], RI=e[_RI]))
+            _, _, e, asig, falla = heapq.heappop(TPS)
+            for m, x in asig:
+                GL[m] += x
+            if falla and e["RI"] < R:
+                e["RI"] += 1                # reintento: vuelve al final de la cola
+                e["TE"] = T
+                cola.append(e)
+                NQ += 1
             else:
                 if falla:
-                    NTA += 1
-                c = e[_CLASE]
-                SET[c] += e[_ET]
-                NTC[c] += 1
-                if traza is not None:
-                    traza.append(dict(evento="fin", T=T, trabajo=e[_ID],
-                                      resultado="abandono" if falla else "exito"))
+                    NTA += 1                # abandono
+                SET[e["c"]] += e["ET"]
+                NTC[e["c"]] += 1
+
         elif TPLL <= TPW:
+            # ---- Evento LLEGADA ----
             SNQ += NQ * (TPLL - T)
             T = TPLL
-            # ---- Evento Llegada ----
-            IA = generar_IA()
+            IA = gen.generar_IA()
             TPLL = T + IA
             if TPLL > TF:
                 TPLL = HV                   # vaciamiento
-            K = generar_K()
+            K = gen.generar_K()
             c = clase_de(K)
-            NF = generar_NF(c)
+            NF = gen.generar_NF(c)
             NT += 1
-            encolar([0, K, c, T, 0, NF, 0.0, NT, True])
-            if traza is not None:
-                traza.append(dict(evento="llegada", T=T, trabajo=NT, K=K, NF=NF))
+            cola.append(dict(K=K, c=c, TE=T, RI=0, NF=NF, ET=0.0))
+            NQ += 1
+
         else:
+            # ---- Evento VENCE W ----
             SNQ += NQ * (TPW - T)
             T = TPW
-            # ---- Evento Vence W ----
             TPW = HV
+
+        NQ_MAX = max(NQ_MAX, NQ)
         intentar_arranques()
-        if verificar:
-            chequear_invariantes()
+
+        if TPLL == HV and not TPS:
+            break                           # no llegan más trabajos y no queda nada en ejecución
+
+    while proximo_anio <= TF:               # años que se cumplen después del último evento
+        NQ_ANUAL.append(NQ)
+        proximo_anio += ANIO
 
     # ---------------- Resultados ----------------
     def div(a, b):
@@ -493,22 +396,12 @@ def simular(n2, n8, POL, W, R, TF, gen, verificar=False, traza=None):
     return res
 
 
-# =============================================================================
-# ESCENARIOS Y RÉPLICAS
-# =============================================================================
-METRICAS = (["PEC_1", "PEC_2", "PEC_3", "PEC_4", "PEL_1", "PEL_2", "PEL_3", "PEL_4",
-             "PET_1", "PET_2", "PET_3", "PET_4", "PUG", "PUG_util", "PTR", "PGF", "PTA",
-             "PEC1A_1", "PEC1A_2", "PEC1A_3", "PEC1A_4", "NQ_prom", "NQ_max", "NT", "NI", "T_fin"]
-            + [f"NQ_a{i}" for i in range(1, 11)])
-
-
-def correr_replica(args):
-    """Corre una réplica de un escenario. args = (escenario, réplica, TF, semilla_base, ruta_params)."""
-    num, replica, TF, semilla_base, ruta = args
-    params = cargar_parametros(ruta)
+def correr_replica(num, replica, TF=TF, semilla_base=2026, params=None):
+    """Corre la réplica `replica` del escenario `num` (semilla = semilla_base + réplica)."""
+    params = params or cargar_parametros()
     esc = ESCENARIOS[num]
     n2, n8 = composicion(params, esc["factor_M"])
-    gen = Generador(params, semilla_base + replica)   # misma semilla en todos los escenarios
+    gen = Generador(params, semilla_base + replica)
     t0 = time.perf_counter()
     res = simular(n2, n8, esc["POL"], esc["W"], esc["R"], TF, gen)
     res.update(escenario=num, nombre=esc["nombre"], replica=replica, semilla=semilla_base + replica,
@@ -516,120 +409,9 @@ def correr_replica(args):
     return res
 
 
-def resumir(filas):
-    """Media e intervalo de confianza del 95% (t de Student) por escenario."""
-    import pandas as pd
-    df = pd.DataFrame(filas)
-    salida = []
-    for num, g in df.groupby("escenario"):
-        n = len(g)
-        fila = dict(escenario=num, nombre=g["nombre"].iloc[0], replicas=n)
-        t = stats.t.ppf(0.975, n - 1) if n > 1 else float("nan")
-        for m in METRICAS:
-            if m not in g:
-                continue                    # p. ej., NQ_a10 en corridas cortas
-            x = g[m].astype(float)
-            fila[m] = x.mean()
-            fila[f"{m}_ic95"] = t * x.std(ddof=1) / math.sqrt(n) if n > 1 else float("nan")
-        salida.append(fila)
-    return pd.DataFrame(salida)
-
-
-def hardware():
-    """Modelo de procesador, núcleos físicos y memoria (Windows; en otro sistema devuelve lo disponible)."""
-    info = dict(procesador_modelo=None, nucleos_fisicos=None, memoria_gb=None)
-    try:
-        import winreg
-        k = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0")
-        info["procesador_modelo"] = winreg.QueryValueEx(k, "ProcessorNameString")[0].strip()
-        import ctypes
-
-        class _MEM(ctypes.Structure):
-            _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
-                        ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
-                        ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
-                        ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
-                        ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
-        m = _MEM()
-        m.dwLength = ctypes.sizeof(_MEM)
-        ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
-        info["memoria_gb"] = round(m.ullTotalPhys / 2**30, 1)
-        buf = ctypes.c_ulong(0)
-        ctypes.windll.kernel32.GetLogicalProcessorInformationEx(0, None, ctypes.byref(buf))
-        raw = ctypes.create_string_buffer(buf.value)
-        if ctypes.windll.kernel32.GetLogicalProcessorInformationEx(0, raw, ctypes.byref(buf)):
-            n, off = 0, 0
-            while off < buf.value:
-                size = int.from_bytes(raw.raw[off + 4:off + 8], "little")
-                n += 1
-                off += size
-            info["nucleos_fisicos"] = n
-    except Exception:
-        pass
-    return info
-
-
-def guardar_entorno(ruta, a, segundos, filas):
-    """Registra versiones, hardware y tiempos de la corrida (para la sección Entorno del paper)."""
-    import platform
-    import matplotlib
-    import pandas as pd
-    import scipy
-    try:
-        from importlib.metadata import version
-        v_fitter = version("fitter")
-    except Exception:
-        v_fitter = None
-    entorno = dict(python=platform.python_version(), sistema=platform.platform(), procesador=platform.processor(),
-                   **hardware(),
-                   nucleos_logicos=os.cpu_count(), procesos=a.procesos, numpy=np.__version__, pandas=pd.__version__,
-                   scipy=scipy.__version__, matplotlib=matplotlib.__version__, fitter=v_fitter,
-                   escenarios=sorted({f['escenario'] for f in filas}), replicas=a.replicas, primera_replica=a.desde,
-                   tf_min=a.tf,
-                   semilla_base=a.semilla, segundos_totales=segundos,
-                   segundos_por_corrida_prom=float(np.mean([f['segundos'] for f in filas])),
-                   trabajos_por_corrida_prom=float(np.mean([f['NT'] for f in filas])))
-    with open(ruta, "w", encoding="utf-8") as f:
-        json.dump(entorno, f, ensure_ascii=False, indent=1)
-
-
-def main():
-    p = argparse.ArgumentParser(description="Simulación del clúster de GPUs (evento a evento)")
-    p.add_argument("--escenarios", nargs="+", required=True, help="números 1 a 10, o 'todos'")
-    p.add_argument("--replicas", type=int, default=10)
-    p.add_argument("--desde", type=int, default=0,
-                   help="índice de la primera réplica (semilla = semilla base + réplica); sirve para agregar réplicas")
-    p.add_argument("--tf", type=float, default=TF_10_ANIOS, help="tiempo final en minutos")
-    p.add_argument("--semilla", type=int, default=2026)
-    p.add_argument("--procesos", type=int, default=os.cpu_count())
-    p.add_argument("--salida", default="results/tables/escenarios",
-                   help="prefijo de los CSV (se agrega _replicas.csv y _resumen.csv)")
-    a = p.parse_args()
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")
-    nums = list(ESCENARIOS) if a.escenarios == ["todos"] else [int(x) for x in a.escenarios]
-
-    tareas = [(n, r, a.tf, a.semilla, str(RUTA_PARAMS)) for n in nums for r in range(a.desde, a.desde + a.replicas)]
-    print(f"{len(tareas)} corridas (escenarios {nums}, {a.replicas} réplicas desde la {a.desde}, TF = {a.tf:,.0f} min) "
-          f"en {a.procesos} procesos")
-    t0 = time.perf_counter()
-    with Pool(a.procesos) as pool:
-        filas = []
-        for res in pool.imap_unordered(correr_replica, tareas):
-            filas.append(res)
-            print(f"  escenario {res['escenario']} réplica {res['replica']}: {res['segundos']:.1f} s "
-                  f"(NT = {res['NT']:,}, PUG = {res['PUG']:.1f}%, NQ máx = {res['NQ_max']:,})", flush=True)
-    print(f"Tiempo total: {time.perf_counter() - t0:.1f} s")
-
-    import pandas as pd
-    Path(a.salida).parent.mkdir(parents=True, exist_ok=True)
-    guardar_entorno(f"{a.salida}_entorno.json", a, time.perf_counter() - t0, filas)
-    pd.DataFrame(filas).sort_values(["escenario", "replica"]).to_csv(f"{a.salida}_replicas.csv", index=False)
-    resumen = resumir(filas)
-    resumen.to_csv(f"{a.salida}_resumen.csv", index=False)
-    with pd.option_context("display.width", 200, "display.max_columns", 50):
-        print(resumen[["escenario", "nombre", "PEC_1", "PEC_4", "PEL_1", "PUG", "PTR", "PGF", "PTA"]].round(2))
-
-
 if __name__ == "__main__":
-    main()
+    res = correr_replica(1, 0)
+    print(f"Escenario 1 (base), réplica 0: {res['NT']:,} trabajos en {res['segundos']:.0f} s")
+    for clave in ("PEC_1", "PEC_2", "PEC_3", "PEC_4", "PEL_1", "PEL_2", "PEL_3", "PEL_4",
+                  "PUG", "PTR", "PGF", "PTA"):
+        print(f"  {clave:6s} = {res[clave]:.3f}")

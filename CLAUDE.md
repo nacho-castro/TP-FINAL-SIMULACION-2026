@@ -12,15 +12,22 @@ Sistema: Windows. Usar `python` o `py`. Hay rutas con espacios, así que siempre
 
 ## Archivos del proyecto
 Desde el 10/12/2026 el repo está separado en dos carpetas:
-- `ENTREGA/`: lo que se entrega a la cátedra. Paper final (`TP Simulacion Cluster GPU - completo.docx`),
-  presentación (`Presentacion TP Final.pptx`), `colab.py` (análisis + Fitter), `codigo.py` (simulación),
-  `resultados.py`, `tests/`, `requirements.txt`, `results/`, `Graficos/`, `Diagrama/` (PNG) y `data/raw/`
-  (local, no se commitea). Los scripts usan rutas relativas a `ENTREGA/`: correrlos desde ahí.
+- `ENTREGA/`: solo lo que se entrega a la cátedra. Paper final (`TP Simulacion Cluster GPU - completo.docx`),
+  presentación (`Presentacion TP Final.pptx`), `codigo.py` (simulación Evento a Evento escrita igual que el
+  diagrama de flujo, sin optimizaciones ni ganchos de test), `colab.py` (hace todo con solo ejecutarlo:
+  descarga, limpieza, Fitter, histogramas, `results/fdp_params.json`, corrida de escenarios con `codigo.py`
+  si no existe `results/tables/escenarios_replicas.csv`, y gráficos/tablas de resultados), `results/`
+  (lo que genera `colab.py`), `Graficos/*.jpg` y `Diagrama/*.jpg`. Nada más: no agregar README,
+  requirements, tests ni scripts auxiliares acá. Los scripts usan rutas relativas a `ENTREGA/`.
 - `EXTRAS/`: material de trabajo. `TP Simulacion Cluster GPU (borrador original).docx` (**especificación
   oficial; nunca sobrescribirlo**), `docs/paper_borrador.md` (el borrador en Markdown: **leer este, no el
   .docx**; los huecos aparecen como `[PENDIENTE: ...]`), `docs/decisiones.md`, `paper/*.md` (textos por
   sección) y `scripts/` (`armar_docx.py`, `armar_presentacion.py`, `diagrama.py`, que leen de `ENTREGA/`
-  y escriben ahí).
+  y escriben ahí). Además: `scripts/codigo_completo.py` (motor optimizado, ~2,5x más rápido, con el que se
+  corrieron los escenarios; da resultados idénticos a `ENTREGA/codigo.py`: si se cambia uno, cambiar el
+  otro), `tests/` (desde `EXTRAS/`: `python -m unittest discover -s tests`; incluyen la equivalencia),
+  `results/` (entorno de las corridas y CSV parciales), `data/raw/` (Philly Traces, no se commitea),
+  `requirements.txt` y `README.md`.
 - `TP4-SIMULACION-2026/`: TP anterior (barbería), que es otro repo git. **Es solo referencia de estilo y
   estructura. No modificarlo ni commitearlo.** Ver su `fdp.py`, `codigo.py` y `README.md`.
 
@@ -77,10 +84,10 @@ La propuesta está aprobada ("Me gustó mucho esta propuesta"). Antes de avanzar
 
 ## Estructura
 ```
-ENTREGA/   colab.py  codigo.py  resultados.py  tests/  requirements.txt
-           results/  Graficos/  Diagrama/  data/raw/ (no se commitea)
+ENTREGA/   colab.py  codigo.py  results/  Graficos/*.jpg  Diagrama/*.jpg
            TP Simulacion Cluster GPU - completo.docx  Presentacion TP Final.pptx
-EXTRAS/    docs/  paper/*.md  scripts/  borrador original .docx  pautas de la cátedra (no se commitea)
+EXTRAS/    docs/  paper/*.md  scripts/ (codigo_completo.py, armar_*.py, diagrama.py)  tests/  results/
+           data/raw/ (no se commitea)  requirements.txt  README.md  borrador original .docx  pautas (no se commitea)
 ```
 
 ## Convenciones de código
@@ -91,7 +98,7 @@ EXTRAS/    docs/  paper/*.md  scripts/  borrador original .docx  pautas de la c�
 - Dependencias en `requirements.txt`: numpy, pandas, scipy, matplotlib, fitter.
 
 ## Colab
-`ENTREGA/colab.py` tiene que correr en Colab. La primera celda clona el repo, entra a `ENTREGA/`, hace `pip install -r requirements.txt` y descarga Philly Traces. Las rutas son relativas a `ENTREGA/`.
+`ENTREGA/colab.py` tiene que correr en Colab. La primera celda clona el repo, entra a `ENTREGA/`, instala numpy, pandas, scipy, matplotlib y fitter, y descarga Philly Traces en `../EXTRAS/data/raw/`. Las rutas son relativas a `ENTREGA/`.
 
 ## Verificación (obligatoria antes de reportar resultados)
 - Tests: GL(m) nunca es negativo ni supera la capacidad de la máquina; GPUs asignadas + libres = total en todo momento; ningún trabajo arranca con menos de K GPUs; con FIFO estricto nadie se adelanta.

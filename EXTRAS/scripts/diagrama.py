@@ -7,8 +7,8 @@ Refleja la lógica de codigo.py (función simular) y la clasificación de variab
     TEF: TPLL, TPS(j), TPW.
 
 Genera:
-- Diagrama/diagrama_flujo.png  (Ilustración 5)
-- Diagrama/subrutinas.png      (Ilustración 6)
+- Diagrama/diagrama_flujo.jpg  (Ilustración 5)
+- Diagrama/subrutinas.jpg      (Ilustración 6)
 
 Uso:  python EXTRAS/scripts/diagrama.py
 """
@@ -74,7 +74,7 @@ class Lienzo:
 
     def guardar(self, ruta):
         self.fig.tight_layout()
-        self.fig.savefig(ruta, dpi=220)
+        self.fig.savefig(ruta, dpi=220, pil_kwargs={"quality": 95})
         plt.close(self.fig)
 
 
@@ -222,6 +222,6 @@ def diagrama_subrutinas(ruta):
 
 
 if __name__ == "__main__":
-    diagrama_principal(DIR / "diagrama_flujo.png")
-    diagrama_subrutinas(DIR / "subrutinas.png")
+    diagrama_principal(DIR / "diagrama_flujo.jpg")
+    diagrama_subrutinas(DIR / "subrutinas.jpg")
     print("Diagramas generados en", DIR)

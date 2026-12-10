@@ -3,12 +3,13 @@
 TP FINAL SIMULACIÓN - UTN FRBA
 Clúster de GPUs compartido: análisis del dataset y ajuste de FDP.
 
-Procesar y ajustar los datasets mediante el uso de Python y Fitter.
+Procesar y ajustar los datasets mediante el uso de Python y Fitter, y generar los resultados.
 El objetivo consiste en:
 1. Realizar el procesamiento del dataset (Philly Traces) con Pandas y NumPy.
 2. Obtener información estadística descriptiva y visualizaciones con Matplotlib.
 3. Ajustar los datos a funciones de densidad de probabilidad (FDP) usando Fitter.
 4. Simular arrays de datos con las FDP elegidas y verificar su similitud con los datos originales.
+5. Correr los escenarios con la simulación Evento a Evento (codigo.py) y graficar sus resultados.
 
 Datos del modelo (ver EXTRAS/docs/decisiones.md):
     IA       : intervalo entre arribos (min)
@@ -18,10 +19,13 @@ Datos del modelo (ver EXTRAS/docs/decisiones.md):
 
 Salidas:
     results/fdp_params.json        parámetros que lee codigo.py
-    results/tables/*.csv           limpieza, descriptivos, carga, ajustes, verificación
-    Graficos/*.png                 histogramas reales, simulados y comparaciones
+    results/tables/*.csv           limpieza, descriptivos, carga, ajustes, verificación,
+                                   réplicas de los escenarios y resultados por escenario
+    Graficos/*.jpg                 histogramas reales, simulados, comparaciones y resultados
 
-Se puede ejecutar como script (python colab.py) o por celdas (# %%) en Colab.
+Se puede ejecutar como script (python colab.py, desde la carpeta ENTREGA) o por celdas (# %%) en Colab.
+La simulación de los escenarios es larga (180 réplicas de 10 años): si results/tables/escenarios_replicas.csv
+ya existe se reutiliza; para volver a correrla, poner SIMULAR = True en la sección 12.
 """
 
 # %% 0. Setup: en Colab clona el repo e instala dependencias; en ambos casos descarga la traza
@@ -43,7 +47,8 @@ if EN_COLAB:
             subprocess.run(["git", "clone", REPO_URL], check=True)
         os.chdir(NOMBRE_REPO)
     os.chdir("ENTREGA")                          # el código y los datos viven en ENTREGA/
-    subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-r", "requirements.txt"], check=True)
+    subprocess.run([sys.executable, "-m", "pip", "install", "-q", "numpy", "pandas", "scipy", "matplotlib",
+                    "fitter"], check=True)
 else:
     try:
         os.chdir(Path(__file__).resolve().parent)  # carpeta ENTREGA/
@@ -56,7 +61,7 @@ import urllib.request
 
 URL_TRAZA = "https://media.githubusercontent.com/media/msr-fiddle/philly-traces/master/trace-data.tar.gz"
 SHA256_TRAZA = "2037ccf63a725a02be718b0e1aeee6142c90b7f62d0d849295120e9f6ba13d2c"
-DIR_RAW = Path("data/raw")
+DIR_RAW = Path("../EXTRAS/data/raw")              # datos crudos: fuera de la entrega
 DIR_TRAZA = DIR_RAW / "trace-data"
 ARCHIVOS_TRAZA = ("cluster_job_log", "cluster_machine_list")
 
@@ -122,11 +127,10 @@ from scipy import stats
 warnings.filterwarnings("ignore", category=RuntimeWarning)
 
 SEMILLA = 42
-DIR_PROC = Path("data/processed")
 DIR_RES = Path("results")
 DIR_TAB = DIR_RES / "tables"
 DIR_GRAF = Path("Graficos")
-for d in (DIR_PROC, DIR_TAB, DIR_GRAF):
+for d in (DIR_TAB, DIR_GRAF):
     d.mkdir(parents=True, exist_ok=True)
 
 CLASES = {1: (1, 1), 2: (2, 4), 3: (5, 8), 4: (9, None)}
@@ -162,7 +166,7 @@ plt.rcParams.update({
 
 def guardar(fig, nombre):
     """Guarda la figura en Graficos/ (y la muestra si se corre en Colab)."""
-    fig.savefig(DIR_GRAF / nombre)
+    fig.savefig(DIR_GRAF / nombre, dpi=200, pil_kwargs={"quality": 95})
     if EN_COLAB:
         plt.show()
     plt.close(fig)
@@ -279,8 +283,6 @@ registro.append(dict(nivel="intento", filtro="Outliers de duración", filas_ante
                      motivo=f"No se eliminan: el 1% de trabajos más pesados concentra el {pct_top1:.1f}% "
                             f"de los GPU-minutos. Los valores generados se truncan en el máximo observado."))
 
-tv.to_csv(DIR_PROC / "trabajos.csv", index=False)
-iv.to_csv(DIR_PROC / "intentos.csv", index=False)
 
 # %% 5. Variables del modelo, huecos de registro en IA y estadísticas descriptivas
 titulo("VARIABLES DEL MODELO")
@@ -434,9 +436,9 @@ def figura_ia(x, color, titulo_fig, nombre, extra=None):
     guardar(fig, nombre)
 
 
-figura_dur(DUR, COLOR_REAL, "Duración de los intentos (datos reales)", "hist_dur_real.png")
+figura_dur(DUR, COLOR_REAL, "Duración de los intentos (datos reales)", "hist_dur_real.jpg")
 figura_ia(IA, COLOR_REAL, f"Intervalo entre arribos (datos reales, n = {miles(len(IA))})",
-          "hist_ia_real.png")
+          "hist_ia_real.jpg")
 
 # %% 8. Ajuste de FDP con Fitter
 # Criterio (EXTRAS/docs/decisiones.md, D21):
@@ -613,12 +615,12 @@ print(f"\nCarga con las FDP elegidas: lambda = {LAMBDA_FDP:.4f}/min (datos: {LAM
 print(carga.round(3).to_string(index=False))
 carga.to_csv(DIR_TAB / "carga_ofrecida.csv", index=False)
 
-figura_dur(sim_DUR, COLOR_SIM, "Duración de los intentos (datos simulados)", "hist_dur_simulado.png")
+figura_dur(sim_DUR, COLOR_SIM, "Duración de los intentos (datos simulados)", "hist_dur_simulado.jpg")
 figura_ia(sim_IA, COLOR_SIM, f"Intervalo entre arribos (datos simulados, n = {miles(N_MC)})",
-          "hist_ia_simulado.png")
+          "hist_ia_simulado.jpg")
 figura_dur(DUR, COLOR_REAL, "Duración de los intentos: datos reales vs. simulados",
-           "comparacion_dur.png", extra=sim_DUR)
-figura_ia(IA, COLOR_REAL, "Intervalo entre arribos: datos reales vs. simulados", "comparacion_ia.png",
+           "comparacion_dur.jpg", extra=sim_DUR)
+figura_ia(IA, COLOR_REAL, "Intervalo entre arribos: datos reales vs. simulados", "comparacion_ia.jpg",
           extra=sim_IA)
 
 # K y NF: barras agrupadas (real / simulado)
@@ -647,7 +649,7 @@ for i, c in enumerate(range(1, 5), start=1):
 axes[1].set_ylabel("Proporción de trabajos")
 fig.suptitle("GPUs pedidas y fallas por trabajo: datos reales vs. simulados", fontsize=11, fontweight="bold")
 fig.tight_layout()
-guardar(fig, "comparacion_k_nf.png")
+guardar(fig, "comparacion_k_nf.jpg")
 
 # %% 10. Guardado de parámetros para codigo.py
 fdp_params = {
@@ -704,3 +706,250 @@ for nombre, spec in ([("IA", spec_IA), ("K", spec_K)] +
 resumen = pd.DataFrame(resumen)
 print(resumen.round(4).to_string(index=False))
 resumen.to_csv(DIR_TAB / "fdp_elegidas.csv", index=False)
+
+# %% 12. Simulación de los escenarios (codigo.py)
+titulo("SIMULACIÓN DE LOS ESCENARIOS")
+import time
+
+import codigo
+
+# Réplicas por escenario (semilla = 2026 + réplica). Los escenarios 1 y 3 tienen 50 réplicas porque
+# algunas colapsan y hace falta estimar con más precisión la proporción de réplicas colapsadas.
+REPLICAS = {1: 50, 2: 10, 3: 50, 4: 10, 5: 10, 6: 10, 7: 10, 8: 10, 9: 10, 10: 10}
+RUTA_REPLICAS = DIR_TAB / "escenarios_replicas.csv"
+SIMULAR = not RUTA_REPLICAS.exists()   # True: vuelve a correr todo (varias horas)
+
+if SIMULAR:
+    params = codigo.cargar_parametros()
+    corridas = [(num, r) for num, n in REPLICAS.items() for r in range(n)]
+    print(f"{len(corridas)} réplicas de {codigo.TF:,} min (10 años). Cada una demora unos minutos.")
+    filas, t0 = [], time.perf_counter()
+    for i, (num, r) in enumerate(corridas, start=1):
+        res = codigo.correr_replica(num, r, params=params)
+        filas.append(res)
+        resto = (time.perf_counter() - t0) / i * (len(corridas) - i) / 60
+        print(f"  [{i}/{len(corridas)}] escenario {num} réplica {r}: {res['segundos']:.0f} s, "
+              f"PUG = {res['PUG']:.1f}%, NQ máx = {res['NQ_max']:,} (faltan ~{resto:.0f} min)", flush=True)
+    replicas = pd.DataFrame(filas).sort_values(["escenario", "replica"]).reset_index(drop=True)
+    replicas.to_csv(RUTA_REPLICAS, index=False)
+else:
+    replicas = pd.read_csv(RUTA_REPLICAS)
+    print(f"Se reutilizan las réplicas de {RUTA_REPLICAS} ({len(replicas)} corridas). "
+          "Para volver a simular, poner SIMULAR = True.")
+assert not replicas.duplicated(["escenario", "replica"]).any(), "hay réplicas repetidas (misma semilla)"
+print(replicas.groupby("escenario").size().rename("réplicas").to_frame().T.to_string())
+
+# %% 13. Resultados: réplicas estables y colapsadas, media ± IC 95% y gráficos
+titulo("RESULTADOS DE LOS ESCENARIOS")
+import matplotlib.ticker
+
+# Criterio de colapso (EXTRAS/docs/decisiones.md, D26): una réplica colapsa si al final de algún año hay
+# más de UMBRAL_COLAPSO trabajos en cola. En las estables la cola al final de cada año es casi siempre 0 y
+# en las colapsadas supera los cientos de miles al año 10, así que el umbral no es sensible.
+UMBRAL_COLAPSO = 1000
+ANIOS = 10
+COL_NQ = [f"NQ_a{i}" for i in range(1, ANIOS + 1)]
+METRICAS = (["PEC_1", "PEC_2", "PEC_3", "PEC_4", "PEL_1", "PEL_2", "PEL_3", "PEL_4",
+             "PET_1", "PET_2", "PET_3", "PET_4", "PUG", "PUG_util", "PTR", "PGF", "PTA",
+             "PGF_capacidad", "PEC1A_1", "PEC1A_2", "PEC1A_3", "PEC1A_4", "NQ_prom", "NQ_max"] + COL_NQ)
+NARANJA = COLOR_SIM
+RAMPA_CLASES = ["#84b9f3", "#338ced", "#1b64be", "#0e3d7e"]   # clases 1 a 4 (ordinal)
+TEXTO, TEXTO_2, GRILLA = "#191919", "#666666", "#e6e6e6"
+
+
+def clasificar(df):
+    # GPU-horas de intentos fallidos como % de la capacidad total (GT · T_fin) = PGF · PUG / 100
+    df["PGF_capacidad"] = df["PGF"] * df["PUG"] / 100
+    nq = df[COL_NQ].to_numpy(dtype=float)
+    supera = np.nan_to_num(nq, nan=0.0) > UMBRAL_COLAPSO
+    df["regimen"] = np.where(supera.any(axis=1), "colapsada", "estable")
+    primer = np.where(supera.any(axis=1), supera.argmax(axis=1) + 1, 0)
+    df["anio_colapso"] = pd.array(np.where(primer > 0, primer, pd.NA), dtype="Int64")
+    return df
+
+
+def media_ic(x):
+    """Media e IC 95% (t de Student) de las réplicas."""
+    x = x.astype(float).dropna()
+    n = len(x)
+    if n == 0:
+        return float("nan"), float("nan")
+    if n == 1:
+        return float(x.iloc[0]), float("nan")
+    t = stats.t.ppf(0.975, n - 1)
+    return float(x.mean()), float(t * x.std(ddof=1) / np.sqrt(n))
+
+
+def resumir(df):
+    """Por escenario y régimen: media e IC 95% de cada métrica; % de réplicas colapsadas (IC exacto)."""
+    filas = []
+    for num, g in df.groupby("escenario"):
+        n, n_col = len(g), int((g["regimen"] == "colapsada").sum())
+        anios = sorted(g["anio_colapso"].dropna().astype(int).tolist())
+        base = dict(escenario=num, nombre=g["nombre"].iloc[0], replicas=n, colapsadas=n_col,
+                    pct_colapsadas=100 * n_col / n,
+                    pct_colapsadas_ic_inf=100 * (stats.beta.ppf(0.025, n_col, n - n_col + 1) if n_col > 0 else 0.0),
+                    pct_colapsadas_ic_sup=100 * (stats.beta.ppf(0.975, n_col + 1, n - n_col) if n_col < n else 1.0),
+                    anios_colapso=" ".join(map(str, anios)))
+        for regimen in ("todas", "estable", "colapsada"):
+            sub = g if regimen == "todas" else g[g["regimen"] == regimen]
+            fila = dict(base, regimen=regimen, n=len(sub))
+            for m in METRICAS:
+                fila[m], fila[f"{m}_ic95"] = media_ic(sub[m]) if len(sub) else (float("nan"),) * 2
+            filas.append(fila)
+    return pd.DataFrame(filas)
+
+
+def numero_es(x, _pos=None):
+    """Formato de eje en español: coma decimal y punto de miles."""
+    s = f"{x:,.2f}".rstrip("0").rstrip(".")
+    return s.replace(",", "_").replace(".", ",").replace("_", ".")
+
+
+def estilo(ax):
+    for lado in ("top", "right"):
+        ax.spines[lado].set_visible(False)
+    for lado in ("left", "bottom"):
+        ax.spines[lado].set_color("#999999")
+    ax.tick_params(colors=TEXTO_2, labelsize=9)
+    ax.grid(axis="y", color=GRILLA, linewidth=0.8)
+    ax.set_axisbelow(True)
+    ax.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(numero_es))
+    ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(numero_es))
+
+
+def figura_cola_anual(df):
+    escenarios = [(1, "Escenario 1: base (W = 30)"), (3, "Escenario 3: W = 0"),
+                  (7, "Escenario 7: clúster reducido (0,8·M0)")]
+    fig, axes = plt.subplots(1, 3, figsize=(13, 4.2), sharey=True)
+    anios = np.arange(0, ANIOS + 1)
+    for ax, (num, titulo_esc) in zip(axes, escenarios):
+        g = df[df["escenario"] == num]
+        for regimen, color, z in (("estable", COLOR_REAL, 2), ("colapsada", NARANJA, 3)):
+            for _, r in g[g["regimen"] == regimen].iterrows():
+                y = np.r_[0.0, r[COL_NQ].to_numpy(dtype=float)] / 1000
+                ax.plot(anios, y, color=color, linewidth=1.2, alpha=0.8, zorder=z)
+        n_col = int((g["regimen"] == "colapsada").sum())
+        ax.set_title(f"{titulo_esc}\n{n_col} de {len(g)} réplicas colapsadas", fontsize=10.5, color=TEXTO)
+        ax.set_xlabel("Año simulado", fontsize=9.5, color=TEXTO)
+        ax.set_xticks(anios[::2])
+        estilo(ax)
+    axes[0].set_ylabel("Trabajos en cola al final del año (miles)", fontsize=9.5, color=TEXTO)
+    leyenda = [plt.Line2D([], [], color=COLOR_REAL, linewidth=2, label="Réplica estable"),
+               plt.Line2D([], [], color=NARANJA, linewidth=2, label="Réplica colapsada")]
+    axes[0].legend(handles=leyenda, frameon=False, fontsize=9, loc="upper left")
+    fig.suptitle("Trabajos en cola al final de cada año, por réplica", fontsize=12.5,
+                 fontweight="bold", color=TEXTO)
+    fig.text(0.01, 0.01, f"Colapso: más de {UMBRAL_COLAPSO:,} trabajos en cola al final de algún año. "
+             "Cada línea es una réplica de 10 años.".replace(",", "."), fontsize=8.5, color=TEXTO_2)
+    fig.tight_layout(rect=(0, 0.04, 1, 1))
+    guardar(fig, "cola_anual.jpg")
+
+
+def figura_espera_por_clase(res):
+    casos = [(2, "2: FIFO, W = HV"), (4, "4: FIFO, W = 240"), (1, "1: FIFO, W = 30 (estables)"),
+             (3, "3: FIFO, W = 0 (estables)"), (5, "5: BF, W = 30"), (6, "6: BF, W = 0"), (10, "10: BF, W = HV")]
+    est = res[res["regimen"] == "estable"].set_index("escenario")
+    fig, ax = plt.subplots(figsize=(8, 4.6))
+    alto = 0.19
+    y0 = np.arange(len(casos))[::-1]
+    for c in range(1, 5):
+        vals = [est.loc[num, f"PEC_{c}"] for num, _ in casos]
+        ics = [est.loc[num, f"PEC_{c}_ic95"] for num, _ in casos]
+        y = y0 + (1.5 - (c - 1)) * alto
+        ax.barh(y, vals, height=alto * 0.9, color=RAMPA_CLASES[c - 1], xerr=ics,
+                error_kw=dict(ecolor="#555555", elinewidth=0.8, capsize=2),
+                label=["Clase 1 (K = 1)", "Clase 2 (K = 2 a 4)", "Clase 3 (K = 5 a 8)", "Clase 4 (K > 8)"][c - 1])
+    ax.set_xlabel("Espera promedio en cola por intento, PEC (min)", fontsize=9.5, color=TEXTO)
+    estilo(ax)
+    ax.set_xlim(left=0)
+    ax.set_yticks(y0)
+    ax.set_yticklabels([t for _, t in casos], fontsize=9.5, color=TEXTO)
+    ax.grid(axis="y", visible=False)
+    ax.grid(axis="x", color=GRILLA, linewidth=0.8)
+    ax.legend(frameon=False, fontsize=9, loc="center right")
+    ax.set_title("Espera promedio por clase según W y la política de cola\n"
+                 "(media de las réplicas estables, con IC 95%)", fontsize=11.5, fontweight="bold", color=TEXTO)
+    fig.tight_layout()
+    guardar(fig, "espera_por_clase.jpg")
+
+
+def figura_colapso(res):
+    """Proporción de réplicas colapsadas por escenario, con IC 95% exacto (Clopper-Pearson)."""
+    t = res[res["regimen"] == "todas"].sort_values("escenario")
+    fig, ax = plt.subplots(figsize=(9.5, 4.8))
+    y = np.arange(len(t))[::-1]
+    p = t["pct_colapsadas"].to_numpy()
+    err = np.vstack([p - t["pct_colapsadas_ic_inf"].to_numpy(), t["pct_colapsadas_ic_sup"].to_numpy() - p])
+    colores = [NARANJA if v > 0 else COLOR_REAL for v in p]
+    ax.barh(y, p, height=0.6, color=colores, xerr=err,
+            error_kw=dict(ecolor="#555555", elinewidth=0.8, capsize=3))
+    for yi, (_, r) in zip(y, t.iterrows()):
+        ax.text(min(r["pct_colapsadas_ic_sup"], 100) + 1.5, yi,
+                f"{int(r['colapsadas'])}/{int(r['replicas'])}", va="center", fontsize=8.5, color=TEXTO_2)
+    estilo(ax)
+    ax.set_yticks(y)
+    ax.set_yticklabels([f"{n}. {m}" for n, m in zip(t["escenario"], t["nombre"])], fontsize=9, color=TEXTO)
+    ax.grid(axis="y", visible=False)
+    ax.grid(axis="x", color=GRILLA, linewidth=0.8)
+    ax.set_xlim(0, 112)
+    ax.set_xlabel("Réplicas colapsadas (%)", fontsize=9.5, color=TEXTO)
+    fig.suptitle("Réplicas de 10 años que colapsan, por escenario", fontsize=11.5, fontweight="bold", color=TEXTO)
+    ax.set_title("Barras de error: IC 95% exacto. A la derecha: colapsadas / réplicas.", fontsize=9, color=TEXTO_2)
+    fig.tight_layout()
+    guardar(fig, "colapso_por_escenario.jpg")
+
+
+def figura_utilizacion(res):
+    """PUG, PUG_util y GPU-horas fallidas (% de capacidad): réplicas estables (colapsadas en el 7)."""
+    filas = []
+    for num, g in res.groupby("escenario"):
+        hay_estables = int(g.loc[g["regimen"] == "estable", "n"].iloc[0]) > 0
+        reg = "estable" if hay_estables else "colapsada"
+        filas.append(g[g["regimen"] == reg].iloc[0].to_dict() | dict(reg_usado=reg))
+    t = pd.DataFrame(filas).sort_values("escenario")
+    fig, ax = plt.subplots(figsize=(9, 4.8))
+    x = np.arange(len(t))
+    ancho = 0.27
+    series = [("PUG", "PUG (total, con penalización)", "#0e3d7e"),
+              ("PUG_util", "PUG_util (sin penalización por reparto)", "#338ced"),
+              ("PGF_capacidad", "GPU-horas en intentos fallidos (% de capacidad)", NARANJA)]
+    for i, (m, lab, col) in enumerate(series):
+        ax.bar(x + (i - 1) * ancho, t[m], width=ancho * 0.92, color=col, label=lab,
+               yerr=t[f"{m}_ic95"].fillna(0), error_kw=dict(ecolor="#555555", elinewidth=0.8, capsize=2))
+    estilo(ax)
+    ax.set_xticks(x)
+    ax.set_xticklabels([f"{n}" + ("*" if r == "colapsada" else "") for n, r in zip(t["escenario"], t["reg_usado"])],
+                       fontsize=9.5, color=TEXTO)
+    ax.set_xlabel("Escenario", fontsize=9.5, color=TEXTO)
+    ax.set_ylabel("% de la capacidad (GPU · tiempo)", fontsize=9.5, color=TEXTO)
+    ax.set_ylim(0, 125)
+    ax.set_yticks([0, 20, 40, 60, 80, 100])
+    ax.legend(frameon=False, fontsize=8.5, loc="upper center", ncol=2)
+    ax.set_title("Utilización de GPUs por escenario (media de las réplicas estables, IC 95%)",
+                 fontsize=11.5, fontweight="bold", color=TEXTO)
+    fig.text(0.01, 0.01, "* Escenario 7: todas las réplicas colapsan; se muestran sus medias (no son valores "
+             "de estado estacionario).", fontsize=8, color=TEXTO_2)
+    fig.tight_layout(rect=(0, 0.04, 1, 1))
+    guardar(fig, "utilizacion_por_escenario.jpg")
+
+
+replicas = clasificar(replicas)
+replicas[["escenario", "nombre", "replica", "semilla", "regimen", "anio_colapso", "NQ_max"] + COL_NQ].to_csv(
+    DIR_TAB / "colapso_por_replica.csv", index=False)
+res_esc = resumir(replicas)
+res_esc.to_csv(DIR_TAB / "resultados_escenarios.csv", index=False)
+
+with plt.style.context("default"):     # estos gráficos usan su propio estilo (estilo(ax))
+    figura_cola_anual(replicas)
+    figura_espera_por_clase(res_esc)
+    figura_colapso(res_esc)
+    figura_utilizacion(res_esc)
+
+# Chequeo de la separación entre regímenes (justifica el umbral de colapso)
+est, col = replicas[replicas["regimen"] == "estable"], replicas[replicas["regimen"] == "colapsada"]
+print(f"Cola al final de año, máximo en réplicas estables: {est[COL_NQ].max().max():,.0f}")
+print(f"Pico de cola (NQ_max) en réplicas estables: {est['NQ_max'].max():,.0f}")
+print(f"NQ al año 10 mínimo en réplicas colapsadas: {col['NQ_a10'].min():,.0f}")
+print(res_esc[res_esc["regimen"] != "todas"][["escenario", "regimen", "n", "colapsadas", "PEC_1", "PEC_4", "PEL_1",
+                                             "PUG", "PTR", "PGF", "PTA"]].round(3).to_string(index=False))

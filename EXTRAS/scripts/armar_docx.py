@@ -300,10 +300,10 @@ def main():
     reemplazar_en_linea(P["[Entorno y bibliotecas utilizadas]"], "[Entorno y bibliotecas utilizadas]", entorno)
 
     # ---- Figuras 1 a 4 ----
-    for clave, ruta in [("[Insertar: Histograma de duración de los intentos]", "Graficos/hist_dur_real.png"),
-                        ("[Insertar: Histograma de intervalos de arribo]", "Graficos/hist_ia_real.png"),
-                        ("[Insertar: Histograma de duración simulada]", "Graficos/comparacion_dur.png"),
-                        ("[Insertar: Histograma de intervalos de arribo simulados]", "Graficos/comparacion_ia.png")]:
+    for clave, ruta in [("[Insertar: Histograma de duración de los intentos]", "Graficos/hist_dur_real.jpg"),
+                        ("[Insertar: Histograma de intervalos de arribo]", "Graficos/hist_ia_real.jpg"),
+                        ("[Insertar: Histograma de duración simulada]", "Graficos/comparacion_dur.jpg"),
+                        ("[Insertar: Histograma de intervalos de arribo simulados]", "Graficos/comparacion_ia.jpg")]:
         insertar_imagen(esc, P[clave], ruta, ANCHO_FIG)
 
     # ---- Secciones de texto que reemplazan huecos ----
@@ -337,8 +337,8 @@ def main():
     esc.volcar(P["Se plantean nueve escenarios"], bloques(sec["Párrafo después de los escenarios"]), reemplazar=False)
 
     # ---- Anexo: diagramas y figuras de resultados ----
-    insertar_imagen(esc, P["[Insertar: Diagrama de flujo]"], "Diagrama/diagrama_flujo.png")
-    insertar_imagen(esc, P["[Insertar: Subrutinas]"], "Diagrama/subrutinas.png")
+    insertar_imagen(esc, P["[Insertar: Diagrama de flujo]"], "Diagrama/diagrama_flujo.jpg")
+    insertar_imagen(esc, P["[Insertar: Subrutinas]"], "Diagrama/subrutinas.jpg")
     figs = [b for b in bloques(sec["Figuras de resultados (Anexo)"]) if b[0] == "img"]
     insertar_imagen(esc, P["[Insertar: Imagen adicional]"], figs[0][1])
     leyenda7 = P["Ilustración 7. [Título]"]

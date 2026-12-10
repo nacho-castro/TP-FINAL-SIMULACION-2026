@@ -1,8 +1,12 @@
 # -*- coding: utf-8 -*-
 """
-Tests de la simulación del clúster de GPUs (codigo.py).
+Tests de la simulación del clúster de GPUs.
 
-Ejecutar desde la raíz del repo:
+Prueban el motor optimizado (EXTRAS/scripts/codigo_completo.py), que tiene los ganchos verificar y traza,
+y comprueban que la versión entregada (ENTREGA/codigo.py, la que sigue el diagrama de flujo) da
+exactamente los mismos resultados con las mismas semillas (TestEquivalencia).
+
+Ejecutar desde la carpeta EXTRAS:
     python -m unittest discover -s tests -v
 
 Incluye:
@@ -18,11 +22,13 @@ import sys
 import unittest
 from pathlib import Path
 
-RAIZ = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(RAIZ))
+EXTRAS = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(EXTRAS / "scripts"))
+sys.path.insert(0, str(EXTRAS.parent / "ENTREGA"))
 
-import codigo  # noqa: E402
-from codigo import HV, simular  # noqa: E402
+import codigo_completo as codigo  # noqa: E402
+import codigo as codigo_entregado  # noqa: E402
+from codigo_completo import HV, simular  # noqa: E402
 
 
 class GeneradorFijo:
@@ -354,3 +360,30 @@ class TestGenerador(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestEquivalencia(unittest.TestCase):
+    """ENTREGA/codigo.py (la versión del diagrama) da los mismos resultados que el motor optimizado."""
+
+    def test_mismos_resultados_en_todos_los_escenarios(self):
+        params = codigo.cargar_parametros()
+        for num in codigo.ESCENARIOS:
+            with self.subTest(escenario=num):
+                a = codigo.correr_replica((num, 0, 60_000, 2026, str(codigo.RUTA_PARAMS)))
+                b = codigo_entregado.correr_replica(num, 0, 60_000, params=params)
+                a.pop("segundos"), b.pop("segundos")
+                self.mismos(a, b)
+
+    def mismos(self, a, b):
+        self.assertEqual(set(a), set(b))
+        for k, v in a.items():
+            if isinstance(v, float) and math.isnan(v):
+                self.assertTrue(math.isnan(b[k]), k)
+            else:
+                self.assertEqual(v, b[k], k)
+
+    def test_mismo_caso_a_mano(self):
+        args = dict(IA=[1, 1, 1, 1, 100], K=[1, 4, 8, 2, 1], NF=[0, 0, 1, 0, 0], DUR=[10, 5, 3, 7, 4, 6, 2])
+        a = simular(1, 1, "FIFO", 2, 3, 50, GeneradorFijo(**args))
+        b = codigo_entregado.simular(1, 1, "FIFO", 2, 3, 50, GeneradorFijo(**args))
+        self.mismos(a, b)
