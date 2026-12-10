@@ -251,6 +251,50 @@ genera una media 7,9% menor (λ 8,6% mayor) y DUR clase 3 exitosos da +9,4%. Res
 
 Con ρ ≥ 1 en el escenario 7, la cola crece sin límite.
 
+**Evidencia de la fase 2:** la simulación muestra que el umbral de estabilidad está entre ρ = 0,75 y
+0,81 (ver D25). Con el λ de las FDP actuales, el escenario base colapsa; con el λ de los datos, es
+estable. Alternativas:
+
+- **(a)** Tolerancia más estricta para IA (por ejemplo, ±2%): la gaussiana inversa no la cumple y
+  IA > 0 pasa a la distribución empírica. λ simulado = λ de los datos.
+- **(b)** Recalibrar la escala de la gaussiana inversa para igualar la media (se conserva una FDP
+  paramétrica, pero se aparta del ajuste de máxima verosimilitud).
+- **(c)** Dejarlo así: el escenario base colapsa y sus medias dependen de TF.
+
+## 2bis. Convenciones de la simulación (fase 2)
+
+### D24. Detalles de implementación
+
+- Primera llegada en T = 0 (TPLL = 0, como en el TP4). Una llegada con TPLL > TF se descarta
+  (TPLL = HV) y empieza el vaciamiento.
+- Eventos simultáneos: primero Fin(j), después Llegada y por último Vence W.
+- Empates entre máquinas con las mismas GPUs libres: menor índice (máquinas de 2 GPUs primero).
+- Cola: FIFO global más una subcola por valor de K (solo con BF), con borrado diferido de los
+  trabajos adelantados. Un reintento entra como registro nuevo (si no, podía quedar dos veces en la
+  cola: lo detectaron los tests de invariantes).
+- Cada variable aleatoria tiene su propio flujo de números aleatorios derivado de la semilla
+  (`numpy.random.SeedSequence.spawn`). Con la misma semilla, todos los escenarios reciben la misma
+  secuencia de trabajos (números aleatorios comunes). Réplica r usa la semilla 2026 + r.
+- Diagnósticos adicionales: NQ promedio (integral en el tiempo) y NQ máximo.
+
+### D25. Colapso por reparto (hallazgo de la fase 2, a discutir)
+
+Con FIFO y W finito, si se forma cola el primero casi siempre ya esperó más que W y arranca
+repartido. La penalización (15% por máquina adicional, sin tope) puede multiplicar la duración: un
+K = 128 repartido en máquinas de 2 GPUs dura hasta 8,2 veces más. Esa capacidad perdida agranda la
+cola y realimenta el reparto. Corridas de diagnóstico (1 réplica, TF = 1.000.000 min):
+
+| ρ (FDP) | Escenario | PUG | PUG_util | PTR | PEC clase 1 (min) | NQ máx |
+|---|---|---|---|---|---|---|
+| 0,81 | 1 Base (W = 30) | 92,8% | 46,7% | 17,0% | 155.773 | 305.449 |
+| 0,81 | 2 W = HV | 75,5% | 75,5% | 0% | 43 | 1.353 |
+| 0,81 | 5 Backfilling | 89,7% | 65,5% | 2,3% | 15 | 10.993 |
+| 0,75 | 1 Base (W = 30) | 69,5% | 69,3% | 0,06% | 0,2 | 104 |
+
+Con el λ de los datos (ρ = 0,73 en M0), los escenarios 1 a 6, 8 y 9 son estables y el 7 colapsa
+(PEC se duplica de TF = 1M a 2M). En un sistema inestable las medias crecen con TF y no
+representan un estado estacionario: hay que definir cómo se reportan.
+
 ## 4. Herramientas
 
 - Tests con `unittest` (biblioteca estándar), sin `pytest`.
