@@ -1,12 +1,12 @@
 """
 Genera la presentación oral del TP (10 minutos) con python-pptx.
 
-Salida: paper/Presentacion TP Final.pptx
+Salida: ENTREGA/Presentacion TP Final.pptx
 Los números salen de results/tables/resultados_escenarios.csv y results/fdp_params.json; las figuras,
 de Graficos/ y Diagrama/ (generadas por colab.py, resultados.py y Diagrama/diagrama.py).
 Cada diapositiva tiene notas del orador con el guion.
 
-Uso:  python paper/armar_presentacion.py
+Uso:  python EXTRAS/scripts/armar_presentacion.py
 """
 
 import json
@@ -21,8 +21,8 @@ from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.util import Inches, Pt
 
-RAIZ = Path(__file__).resolve().parent.parent
-SALIDA = RAIZ / "paper" / "Presentacion TP Final.pptx"
+RAIZ = Path(__file__).resolve().parents[2] / "ENTREGA"   # resultados y figuras
+SALIDA = RAIZ / "Presentacion TP Final.pptx"
 
 # Paleta (la misma de los gráficos del paper)
 NAVY = RGBColor(0x0E, 0x3D, 0x7E)

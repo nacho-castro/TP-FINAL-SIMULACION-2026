@@ -10,7 +10,7 @@ El objetivo consiste en:
 3. Ajustar los datos a funciones de densidad de probabilidad (FDP) usando Fitter.
 4. Simular arrays de datos con las FDP elegidas y verificar su similitud con los datos originales.
 
-Datos del modelo (ver docs/decisiones.md):
+Datos del modelo (ver EXTRAS/docs/decisiones.md):
     IA       : intervalo entre arribos (min)
     K        : GPUs pedidas por trabajo (GPUs del primer intento)
     DUR(c,r) : duración de un intento (min), por clase c y resultado r (exitoso / fallido)
@@ -42,12 +42,13 @@ if EN_COLAB:
         if not Path(NOMBRE_REPO).exists():
             subprocess.run(["git", "clone", REPO_URL], check=True)
         os.chdir(NOMBRE_REPO)
+    os.chdir("ENTREGA")                          # el código y los datos viven en ENTREGA/
     subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-r", "requirements.txt"], check=True)
 else:
     try:
-        os.chdir(Path(__file__).resolve().parent)  # raíz del repo
+        os.chdir(Path(__file__).resolve().parent)  # carpeta ENTREGA/
     except NameError:
-        pass  # ejecución interactiva: se asume que el directorio actual es la raíz
+        pass  # ejecución interactiva: se asume que el directorio actual es ENTREGA/
 
 import hashlib
 import tarfile
@@ -230,7 +231,7 @@ assert set(MAQ_POR_TIPO) == {2, 8}, "Se esperaban solo máquinas de 2 y 8 GPUs"
 GT0 = int(maquinas["gpus"].sum())
 print(f"M0 = {M0} máquinas, GT = {GT0} GPUs")
 
-# Escenarios de tamaño: se escala cada tipo de máquina y se redondea (docs/decisiones.md, D9)
+# Escenarios de tamaño: se escala cada tipo de máquina y se redondea (EXTRAS/docs/decisiones.md, D9)
 escalas = []
 for f in (0.8, 1.0, 1.2):
     n2, n8 = round(MAQ_POR_TIPO[2] * f), round(MAQ_POR_TIPO[8] * f)
@@ -286,7 +287,7 @@ titulo("VARIABLES DEL MODELO")
 envios = tv["submitted"].sort_values()
 IA_TODOS = (envios.diff().dt.total_seconds().dropna() / 60).to_numpy()
 
-# Huecos de registro (docs/decisiones.md, D22): unos pocos intervalos de horas o días sin ningún envío
+# Huecos de registro (EXTRAS/docs/decisiones.md, D22): unos pocos intervalos de horas o días sin ningún envío
 # ocupan más de un tercio del período observado. Se tratan como períodos sin registro y se excluyen
 # de IA. El umbral se justifica con el análisis de sensibilidad de la sección 6.
 UMBRAL_HUECO_IA = 60  # min
@@ -438,7 +439,7 @@ figura_ia(IA, COLOR_REAL, f"Intervalo entre arribos (datos reales, n = {miles(le
           "hist_ia_real.png")
 
 # %% 8. Ajuste de FDP con Fitter
-# Criterio (docs/decisiones.md, D21):
+# Criterio (EXTRAS/docs/decisiones.md, D21):
 #   1) Fitter ajusta las candidatas por máxima verosimilitud.
 #   2) Forma: se conservan las candidatas con estadístico KS <= KS_mínimo + KS_MARGEN. Se usa KS
 #      porque no depende de los bins, a diferencia del SSE, que con colas tan pesadas acumula casi
@@ -455,7 +456,7 @@ CANDIDATAS = ["expon", "gamma", "lognorm", "weibull_min", "exponweib", "fisk", "
               "pareto", "lomax", "invgauss", "loglaplace", "betaprime", "invweibull"]
 KS_MARGEN = 0.02
 TOL_MEDIA = 0.10
-# IA: tolerancia más estricta (docs/decisiones.md, D23). lambda entra linealmente en la carga y el
+# IA: tolerancia más estricta (EXTRAS/docs/decisiones.md, D23). lambda entra linealmente en la carga y el
 # modelo cambia de estable a colapsado entre rho = 0,75 y 0,81, así que IA no puede sesgar lambda.
 TOL_MEDIA_IA = 0.02
 N_MC = 1_000_000
@@ -538,7 +539,7 @@ def ajustar(nombre, x, tol=TOL_MEDIA):
 tablas_ajuste = []
 
 # IA: mezcla. Con probabilidad p0 el envío es simultáneo al anterior (IA = 0); si no, IA ~ FDP
-# ajustada solo sobre los IA > 0 (docs/decisiones.md, D19).
+# ajustada solo sobre los IA > 0 (EXTRAS/docs/decisiones.md, D19).
 spec_IA_pos, t = ajustar("IA > 0", IA[IA > 0], tol=TOL_MEDIA_IA)
 tablas_ajuste.append(t)
 spec_IA = dict(tipo="mezcla_cero", p0=P0_IA, positivos=spec_IA_pos, n=int(len(IA)),

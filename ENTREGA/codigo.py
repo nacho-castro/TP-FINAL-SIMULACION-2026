@@ -3,7 +3,7 @@
 TP FINAL SIMULACIÓN - UTN FRBA
 Clúster de GPUs compartido: colas con localidad, reparto de trabajos y reintentos
 
-Simulación Evento a Evento. Las decisiones de modelado están en docs/decisiones.md.
+Simulación Evento a Evento. Las decisiones de modelado están en EXTRAS/docs/decisiones.md.
 
 ---------------- ESCENARIO ----------------
 - Hay M máquinas de 2 y 8 GPUs (base: 321 de 2 y 231 de 8 = 2.490 GPUs).

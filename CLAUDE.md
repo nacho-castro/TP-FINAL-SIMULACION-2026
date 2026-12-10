@@ -11,13 +11,20 @@ Sistema: Windows. Usar `python` o `py`. Hay rutas con espacios, así que siempre
 3. **Paper** (formato UTN, en .docx) con resultados, discusión y conclusiones. Es tan importante como el código.
 
 ## Archivos del proyecto
-- `TP Simulacion Cluster GPU.docx`: borrador del paper. Ya están escritos el abstract, la introducción, la metodología, la tabla de eventos y los escenarios. Hay que completar los huecos resaltados. **Es la especificación oficial.**
-- `docs/paper_borrador.md`: el mismo borrador convertido a Markdown. **Leer este archivo, no el .docx.** Los huecos aparecen como `[PENDIENTE: ...]`.
-- `codigo.py`: por ahora solo tiene un docstring con la consigna resumida. Ahí va el motor de simulación.
-- `colab.py`: por ahora solo tiene un docstring. Ahí va el análisis y ajuste de FDP (el equivalente al `fdp.py` del TP4).
-- `TP4-SIMULACION-2026/`: TP anterior (barbería), que es otro repo git. **Es solo referencia de estilo y estructura. No modificarlo ni commitearlo.** Ver su `fdp.py` (ajuste con Fitter), `codigo.py` (subrutinas `generar_X`, nombres de la cátedra) y `README.md`.
+Desde el 10/12/2026 el repo está separado en dos carpetas:
+- `ENTREGA/`: lo que se entrega a la cátedra. Paper final (`TP Simulacion Cluster GPU - completo.docx`),
+  presentación (`Presentacion TP Final.pptx`), `colab.py` (análisis + Fitter), `codigo.py` (simulación),
+  `resultados.py`, `tests/`, `requirements.txt`, `results/`, `Graficos/`, `Diagrama/` (PNG) y `data/raw/`
+  (local, no se commitea). Los scripts usan rutas relativas a `ENTREGA/`: correrlos desde ahí.
+- `EXTRAS/`: material de trabajo. `TP Simulacion Cluster GPU (borrador original).docx` (**especificación
+  oficial; nunca sobrescribirlo**), `docs/paper_borrador.md` (el borrador en Markdown: **leer este, no el
+  .docx**; los huecos aparecen como `[PENDIENTE: ...]`), `docs/decisiones.md`, `paper/*.md` (textos por
+  sección) y `scripts/` (`armar_docx.py`, `armar_presentacion.py`, `diagrama.py`, que leen de `ENTREGA/`
+  y escriben ahí).
+- `TP4-SIMULACION-2026/`: TP anterior (barbería), que es otro repo git. **Es solo referencia de estilo y
+  estructura. No modificarlo ni commitearlo.** Ver su `fdp.py`, `codigo.py` y `README.md`.
 
-## Modelo (resumen; ante cualquier duda manda `docs/paper_borrador.md`)
+## Modelo (resumen; ante cualquier duda manda `EXTRAS/docs/paper_borrador.md`)
 - M máquinas: 58% con 2 GPUs y 42% con 8 GPUs. Valor base: M0 = 552.
 - Cada trabajo pide K GPUs y **arranca solo si consigue las K a la vez**.
 - **Colocación local** (se usa la menor cantidad de máquinas):
@@ -68,16 +75,12 @@ La propuesta está aprobada ("Me gustó mucho esta propuesta"). Antes de avanzar
 4. ¿PEC/PEL se miden por trabajo (primer arranque) o por intento?
 5. ¿Las FDP de DUR van por clase (4 ajustes) o con otro esquema?
 
-## Estructura objetivo
+## Estructura
 ```
-data/raw/  data/processed/
-colab.py              # análisis + Fitter (también usable como notebook en Colab)
-codigo.py             # simulación (o un paquete sim/ si crece)
-tests/                # tests de la simulación
-results/tables/       # CSV con resultados por escenario
-Graficos/             # PNG para el paper
-Diagrama/             # diagrama de flujo y subrutinas
-paper/                # textos por sección (.md) y el .docx final
+ENTREGA/   colab.py  codigo.py  resultados.py  tests/  requirements.txt
+           results/  Graficos/  Diagrama/  data/raw/ (no se commitea)
+           TP Simulacion Cluster GPU - completo.docx  Presentacion TP Final.pptx
+EXTRAS/    docs/  paper/*.md  scripts/  borrador original .docx  pautas de la cátedra (no se commitea)
 ```
 
 ## Convenciones de código
@@ -88,7 +91,7 @@ paper/                # textos por sección (.md) y el .docx final
 - Dependencias en `requirements.txt`: numpy, pandas, scipy, matplotlib, fitter.
 
 ## Colab
-`colab.py` tiene que correr en Colab. La primera celda clona el repo, hace `pip install -r requirements.txt` y descarga Philly Traces. Las rutas son relativas a la raíz del repo.
+`ENTREGA/colab.py` tiene que correr en Colab. La primera celda clona el repo, entra a `ENTREGA/`, hace `pip install -r requirements.txt` y descarga Philly Traces. Las rutas son relativas a `ENTREGA/`.
 
 ## Verificación (obligatoria antes de reportar resultados)
 - Tests: GL(m) nunca es negativo ni supera la capacidad de la máquina; GPUs asignadas + libres = total en todo momento; ningún trabajo arranca con menos de K GPUs; con FIFO estricto nadie se adelanta.
@@ -98,9 +101,9 @@ paper/                # textos por sección (.md) y el .docx final
 
 ## Paper
 - **Nunca inventar resultados, citas ni referencias.** Cada número del paper tiene que salir de un archivo en `results/`. Si algo no se calculó, se deja como `[PENDIENTE]`.
-- Redactar en `paper/` (un .md por sección), en español, con tono académico y el mismo formato que el borrador. El Abstract va en inglés.
+- Redactar en `EXTRAS/paper/` (un .md por sección), en español, con tono académico y el mismo formato que el borrador. El Abstract va en inglés.
 - Conclusiones: responder las preguntas de la introducción (¿el backfilling acorta la espera de los trabajos chicos a costa de los grandes? ¿cambia con W? ¿cómo afecta R a la relación entre abandonos y GPU-horas perdidas?) y cerrar con una recomendación concreta de M, POL, W y R.
-- Para el .docx final: trabajar sobre una **copia** (`paper/TP Simulacion Cluster GPU - completo.docx`) con python-docx, reemplazando los huecos resaltados e insertando las figuras. **Nunca sobrescribir el .docx original.**
+- Para el .docx final: `python EXTRAS/scripts/armar_docx.py` genera una **copia** (`ENTREGA/TP Simulacion Cluster GPU - completo.docx`) con python-docx, reemplazando los huecos resaltados e insertando las figuras. **Nunca sobrescribir el .docx original.**
 - Los datos de contacto y los agradecimientos que faltan los completa el grupo.
 
 ## Forma de trabajo

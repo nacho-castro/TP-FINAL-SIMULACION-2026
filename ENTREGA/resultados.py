@@ -12,7 +12,7 @@ escenarios_extra_replicas.csv) y produce:
 - Graficos/colapso_por_escenario.png: proporción de réplicas colapsadas por escenario (IC 95% exacto).
 - Graficos/utilizacion_por_escenario.png: PUG, PUG_util y GPU-horas fallidas por escenario.
 
-Criterio de colapso (docs/decisiones.md, D26): una réplica colapsa si al final de algún año hay
+Criterio de colapso (EXTRAS/docs/decisiones.md, D26): una réplica colapsa si al final de algún año hay
 más de UMBRAL_COLAPSO trabajos en cola. En las réplicas estables la cola al final de cada año es
 casi siempre 0 (aunque puede tener picos transitorios de alrededor de 1.000 trabajos con W = HV) y en
 las colapsadas supera los cientos de miles al año 10, así que el umbral no es sensible.

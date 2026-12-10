@@ -18,3 +18,6 @@ PROMPT_INICIO.md
 # Archivos temporales de Word y secretos
 ~$*
 .env
+
+# Pautas de la cátedra (PDF con datos de contacto de los docentes)
+EXTRAS/Pautas*.pdf

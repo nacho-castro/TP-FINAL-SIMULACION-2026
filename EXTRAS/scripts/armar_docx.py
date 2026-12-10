@@ -2,7 +2,7 @@
 Arma el paper final en .docx a partir del borrador original y de los textos de paper/*.md.
 
 - Nunca modifica el original: lo abre y guarda una COPIA en
-  paper/TP Simulacion Cluster GPU - completo.docx.
+  ENTREGA/TP Simulacion Cluster GPU - completo.docx.
 - Reemplaza los huecos resaltados ([...]) por el texto de la sección correspondiente de los .md,
   inserta tablas y figuras, y aplica las correcciones de la devolución del profesor
   (paper/02_metodologia_variables.md).
@@ -15,7 +15,7 @@ Formato de los .md que entiende:
   leyendas "Tabla N: ..." e imágenes "![Ilustración N. Título](ruta)". Negrita con **texto**.
   Los comentarios <!-- ... --> se ignoran.
 
-Uso:  python paper/armar_docx.py
+Uso:  python EXTRAS/scripts/armar_docx.py
 """
 
 import re
@@ -30,10 +30,11 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Pt
 from docx.text.paragraph import Paragraph
 
-RAIZ = Path(__file__).resolve().parent.parent
-ORIGINAL = RAIZ / "TP Simulacion Cluster GPU.docx"
-SALIDA = RAIZ / "paper" / "TP Simulacion Cluster GPU - completo.docx"
-PAPER = RAIZ / "paper"
+EXTRAS = Path(__file__).resolve().parent.parent
+RAIZ = EXTRAS.parent / "ENTREGA"            # figuras y resultados
+ORIGINAL = EXTRAS / "TP Simulacion Cluster GPU (borrador original).docx"
+SALIDA = RAIZ / "TP Simulacion Cluster GPU - completo.docx"
+PAPER = EXTRAS / "paper"
 ANCHO_FIG = Cm(7.6)          # ancho de una columna (el cuerpo está a dos columnas)
 ANCHO_FIG_ANEXO = Cm(7.6)
 

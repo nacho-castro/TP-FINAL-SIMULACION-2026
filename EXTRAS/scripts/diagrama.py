@@ -10,7 +10,7 @@ Genera:
 - Diagrama/diagrama_flujo.png  (Ilustración 5)
 - Diagrama/subrutinas.png      (Ilustración 6)
 
-Uso:  python Diagrama/diagrama.py
+Uso:  python EXTRAS/scripts/diagrama.py
 """
 
 from pathlib import Path
@@ -20,7 +20,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.patches import FancyBboxPatch, Polygon
 
-DIR = Path(__file__).resolve().parent
+DIR = Path(__file__).resolve().parents[2] / "ENTREGA" / "Diagrama"
 TEXTO = "#191919"
 BORDE = "#0e3d7e"
 RELLENO_P = "#eaf3fd"     # proceso
