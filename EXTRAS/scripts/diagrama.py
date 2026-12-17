@@ -3,7 +3,8 @@ Diagrama de flujo de la simulación (Evento a Evento) y de sus subrutinas, dibuj
 
 Refleja la lógica de codigo.py (función simular) y la clasificación de variables corregida
 (docs/decisiones.md, D1 a D14):
-    estado: GL(m), NQ; atributos del trabajo: K, TE, RI, NF, ET; del intento: ASIG(j,m);
+    estado: GL(m), NQ; atributos del trabajo: K, TE, RI, NF, ET; del intento j: ASIG(j,m) y el trabajo
+    que ejecuta (sus atributos viajan con j);
     TEF: TPLL, TPS(j), TPW.
 
 Genera:
@@ -99,18 +100,18 @@ def diagrama_principal(ruta):
     c("w1", 5.0, 10.9, "VENCE W\nT = TPW; TPW = HV", w=2.4, h=0.75)
 
     # ---- Fin(j) ----
-    c("f1", 9.9, 12.3, "FIN(j*)\nT = TPS(j*)\nGL(m) = GL(m) + ASIG(j*, m)  ∀ m", w=3.5, h=0.95)
-    c("f2", 9.9, 10.9, "¿El intento falló?\n(RI < NF)", w=2.6, h=0.95, tipo="dec")
-    c("f3", 9.9, 9.4, "RI < R ?", w=1.9, h=0.75, tipo="dec")
-    c("f4", 9.9, 8.1, "RI = RI + 1; TE = T\nal final de la cola\nNQ = NQ + 1", w=2.6, h=0.95)
-    c("f5", 12.0, 8.1, "Abandono\nNTA = NTA + 1", w=1.7, h=0.75)
-    c("f6", 12.0, 10.9, "Trabajo\nterminado", w=1.5, h=0.7)
-    c("f7", 12.0, 6.9, "SET(c) += ET\nNTC(c) += 1", w=1.7, h=0.75)
+    c("f1", 9.9, 12.3, "FIN(j*)\nT = TPS(j*);  TPS(j*) = HV\nGL(m) = GL(m) + ASIG(j*, m)  ∀ m", w=3.5, h=0.95)
+    c("f2", 9.9, 10.9, "¿El intento falló?\n(RI(j*) < NF(j*))", w=2.6, h=0.95, tipo="dec")
+    c("f3", 9.9, 9.4, "RI(j*) < R ?", w=2.3, h=0.75, tipo="dec")
+    c("f4", 9.9, 8.1, "RI(j*) = RI(j*) + 1; TE = T\nel trabajo de j* vuelve al\nfinal de la cola; NQ = NQ + 1", w=2.5, h=0.95)
+    c("f5", 12.1, 8.1, "Abandono\nNTA = NTA + 1", w=1.5, h=0.75)
+    c("f6", 12.25, 10.9, "Trabajo\nterminado", w=1.3, h=0.7)
+    c("f7", 12.1, 6.9, "SET(c) += ET(j*)\nNTC(c) += 1", w=1.5, h=0.75)
 
     # ---- Común ----
     c("ia", 6.5, 4.4, "INTENTAR ARRANQUES\n(subrutina; reprograma TPW)", w=3.6, h=0.8)
     c("d3", 6.5, 3.0, "TPLL = HV y no quedan\nintentos en ejecución ?", w=3.6, h=1.1, tipo="dec")
-    c("res", 6.5, 1.55, "Calcular e imprimir resultados:\nPEC(c), PEL(c), PET(c), PUG, PTR, PGF, PTA", w=4.8, h=0.8)
+    c("res", 6.5, 1.55, "Calcular e imprimir resultados:\nPEC(c), PEL(c), PET(c), PUG, PUG_util, PTR, PGF, PTA", w=5.2, h=0.8)
     c("fin", 6.5, 0.55, "FIN", w=1.5, h=0.5, tipo="term")
 
     f = L.flecha
@@ -129,13 +130,13 @@ def diagrama_principal(ruta):
     f("w1", "s", "ia", "n", via=[(5.0, 5.2), (6.5, 5.2)])
     f("f1", "s", "f2", "n")
     f("f2", "s", "f3", "n", "Sí")
-    f("f2", "e", "f6", "o", "No")
+    f("f2", "e", "f6", "o", "No", pos_texto=0.0)
     f("f6", "e", "f7", "e", via=[(12.95, 10.9), (12.95, 6.9)])
     f("f3", "s", "f4", "n", "Sí")
-    f("f3", "e", "f5", "n", "No", via=[(12.0, 9.4)])
+    f("f3", "e", "f5", "n", "No", via=[(12.1, 9.4)])
     f("f5", "s", "f7", "n")
     f("f4", "s", "ia", "e", via=[(9.9, 4.4)])
-    f("f7", "s", "ia", "e", via=[(12.0, 4.4)])
+    f("f7", "s", "ia", "e", via=[(12.1, 4.4)])
     f("ia", "s", "d3", "n")
     f("d3", "s", "res", "n", "Sí")
     # Retorno al inicio del ciclo con conectores "A" (evita cruzar las columnas de eventos)
@@ -145,8 +146,8 @@ def diagrama_principal(ruta):
     L.ax.annotate("", xy=(6.5, 14.55), xytext=(4.65, 14.55),
                   arrowprops=dict(arrowstyle="-|>", color="#555555", lw=1.0), zorder=1)
     f("res", "s", "fin", "n")
-    L.ax.text(0.1, 2.3, "Estado: GL(m), NQ.\nAtributos del trabajo: K, TE, RI, NF, ET.\nAtributo del intento: "
-              "ASIG(j, m).\nTEF: TPLL, TPS(j), TPW.\nEmpates: primero Fin(j),\ndespués Llegada y por último Vence W.",
+    L.ax.text(0.1, 2.3, "Estado: GL(m), NQ.\nAtributos del trabajo: K, TE, RI, NF, ET.\nAtributos del intento j: ASIG(j, m)\n"
+              "y los del trabajo que ejecuta.\nTEF: TPLL, TPS(j), TPW.\nEmpates: primero Fin(j),\ndespués Llegada y por último Vence W.",
               fontsize=FS, color="#666666", va="top", linespacing=1.4)
     L.guardar(ruta)
 
@@ -192,7 +193,8 @@ def diagrama_subrutinas(ruta):
     c("b3", 11.4, 9.1, "modo = repartido ?", w=2.6, h=0.8, tipo="dec")
     c("b4", 11.4, 7.75, "D = DUR · (1 + 0,15 · (máquinas usadas − ⌈K/8⌉))\nNTR = NTR + 1", w=4.6, h=0.8)
     c("b5", 11.4, 6.45, "SGU += K · D;  SGK += K · DUR\nsi falla: SGF += K · D", w=4.6, h=0.75)
-    c("b6", 11.4, 5.35, "TPS(j) = T + D;  guardar ASIG(j, m)", w=4.6, h=0.55)
+    c("b6", 11.4, 5.25, "j = posición libre (TPS(j) = HV)\nTPS(j) = T + D;  guardar ASIG(j, m) y el trabajo i en j",
+      w=4.6, h=0.8)
     f("b1", "s", "b2", "n")
     f("b2", "s", "b3", "n")
     f("b3", "s", "b4", "n", "Sí")
