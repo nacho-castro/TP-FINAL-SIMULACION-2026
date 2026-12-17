@@ -73,9 +73,7 @@ ESCENARIOS = {
     7: dict(nombre="Clúster reducido (0,8 M0)", factor_M=0.8, POL="FIFO", W=30, R=3),
     8: dict(nombre="Clúster ampliado (1,2 M0)", factor_M=1.2, POL="FIFO", W=30, R=3),
     9: dict(nombre="Sin reintentos (R = 0)", factor_M=1.0, POL="FIFO", W=30, R=0),
-    10: dict(nombre="Backfilling sin reparto (BF, W = HV)", factor_M=1.0, POL="BF", W=HV, R=3),
-    11: dict(nombre="Un reintento (R = 1)", factor_M=1.0, POL="FIFO", W=30, R=1),
-    12: dict(nombre="Clúster reducido sin reparto (0,8 M0, W = HV)", factor_M=0.8, POL="FIFO", W=HV, R=3),
+    10: dict(nombre="Backfilling sin reparto (BF, W = HV)", factor_M=1.0, POL="BF", W=HV, R=3)
 }
 
 # ====================================================================================================
