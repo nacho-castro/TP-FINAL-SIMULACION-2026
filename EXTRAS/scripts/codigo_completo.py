@@ -68,7 +68,7 @@ UMBRAL_PEL = 60                  # min: espera "larga"
 ANIO = 525_600                   # min: horizonte de los diagnósticos de estabilidad
 PENALIZACION_REPARTO = 0.15      # por máquina adicional
 CLASES = (1, 2, 3, 4)
-RUTA_PARAMS = Path(__file__).resolve().parents[2] / "ENTREGA" / "results" / "fdp_params.json"
+RUTA_PARAMS = Path(__file__).resolve().parents[2] / "ENTREGA" / "Codigo" / "results" / "fdp_params.json"
 
 # =============================================================================
 # ESCENARIOS

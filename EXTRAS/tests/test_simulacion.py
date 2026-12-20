@@ -24,7 +24,7 @@ from pathlib import Path
 
 EXTRAS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(EXTRAS / "scripts"))
-sys.path.insert(0, str(EXTRAS.parent / "ENTREGA"))
+sys.path.insert(0, str(EXTRAS.parent / "ENTREGA" / "Codigo"))
 
 import codigo_completo as codigo  # noqa: E402
 import codigo as codigo_entregado  # noqa: E402

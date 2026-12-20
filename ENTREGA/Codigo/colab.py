@@ -48,12 +48,12 @@ NOMBRE_REPO = "TP-FINAL-SIMULACION-2026"
 EN_COLAB = "google.colab" in sys.modules
 
 if EN_COLAB:
-    if Path.cwd().name != "ENTREGA":
+    if Path.cwd().name != "Codigo":
         if Path.cwd().name != NOMBRE_REPO:
             if not Path(NOMBRE_REPO).exists():
                 subprocess.run(["git", "clone", REPO_URL], check=True)
             os.chdir(NOMBRE_REPO)
-        os.chdir("ENTREGA")                      # el código y los datos viven en ENTREGA/
+        os.chdir(Path("ENTREGA") / "Codigo")                      # el código y los datos viven en ENTREGA/
     subprocess.run([sys.executable, "-m", "pip", "install", "-q", "numpy", "pandas", "scipy", "matplotlib",
                     "fitter"], check=True)
 else:
